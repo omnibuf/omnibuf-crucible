@@ -135,7 +135,7 @@ services:
       - --concurrency=${RING1_CONCURRENCY:-6}
       - --sweep-interval=${SWEEP_INTERVAL:-15m}
       - --matrix-interval=${MATRIX_INTERVAL:-1h}
-      - --status-interval=${STATUS_INTERVAL:-15s}
+      - --status-interval=${STATUS_INTERVAL:-3s}
     depends_on:
       adapters-native:
         condition: service_healthy
