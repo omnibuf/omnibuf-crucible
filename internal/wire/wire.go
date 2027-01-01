@@ -571,15 +571,23 @@ func validateContainerEntry(body []byte, p int, wt uint8, depth int) (int, error
 // VerifyCanonicalStringMapOrder verifies that every WireMap with string keys in data
 // emits keys in ascending UTF-8 byte order.
 func VerifyCanonicalStringMapOrder(data []byte) error {
-	return verifyMapOrder(data, 0)
+	return verifyMapOrder(data, nil, nil, 0)
 }
 
-func verifyMapOrder(data []byte, depth int) error {
+// VerifyCanonicalStringMapOrderKnown checks canonical string map key ordering on all
+// known fields while allowing top-level unknown fields preserved verbatim from origInput
+// (e.g. Protobuf $unknown field pass-through) to retain their original raw bytes.
+func VerifyCanonicalStringMapOrderKnown(data, origInput []byte, isKnownTopField func(uint64) bool) error {
+	return verifyMapOrder(data, origInput, isKnownTopField, 0)
+}
+
+func verifyMapOrder(data, origInput []byte, isKnownTopField func(uint64) bool, depth int) error {
 	if depth > MaxNestingDepth {
 		return ErrMaxDepth
 	}
 	pos := 0
 	for pos < len(data) {
+		tagStart := pos
 		fnum, wt, tn := DecodeTag(data[pos:])
 		if tn == 0 {
 			return fmt.Errorf("invalid tag varint at offset %d", pos)
@@ -593,13 +601,23 @@ func verifyMapOrder(data []byte, depth int) error {
 			pos = next
 			continue
 		}
+		if depth == 0 && isKnownTopField != nil && !isKnownTopField(uint64(fnum)) && len(origInput) > 0 {
+			next, err := SkipValue(data, pos, wt)
+			if err != nil {
+				return err
+			}
+			if bytes.Contains(origInput, data[tagStart:next]) {
+				pos = next
+				continue
+			}
+		}
 		switch wt {
 		case WireSubMsg:
 			bLen, bn := DecodeVarint(data[pos:])
 			if bn == 0 || bLen > uint64(len(data)-pos-bn) {
 				return fmt.Errorf("invalid submsg length at offset %d", pos)
 			}
-			if err := verifyMapOrder(data[pos+bn:pos+bn+int(bLen)], depth+1); err != nil {
+			if err := verifyMapOrder(data[pos+bn:pos+bn+int(bLen)], nil, nil, depth+1); err != nil {
 				return err
 			}
 			pos += bn + int(bLen)

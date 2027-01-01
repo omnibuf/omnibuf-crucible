@@ -236,7 +236,7 @@ func CompareTier(req *protocol.ConformanceRequest, category string, results []*p
 					Results:      results,
 				}
 			}
-			if err := wire.VerifyCanonicalStringMapOrder(out); err != nil {
+			if err := wire.VerifyCanonicalStringMapOrderKnown(out, req.OmniBufPayload, knownFieldMatcher(req.MessageType)); err != nil {
 				return &FindingCandidate{
 					Kind:         KindWireMapOrder,
 					Category:     category,
@@ -275,6 +275,24 @@ func CompareTier(req *protocol.ConformanceRequest, category string, results []*p
 	}
 
 	return nil
+}
+
+// knownFieldMatcher returns a predicate identifying top-level field numbers defined
+// by each conformance schema so verbatim-preserved unknown fields (e.g. protobuf $unknown)
+// are not falsely flagged for non-canonical map key ordering from the raw input.
+func knownFieldMatcher(msgType string) func(uint64) bool {
+	switch msgType {
+	case "omnibuf.bench.PeerUpdate":
+		return func(id uint64) bool { return id >= 1 && id <= 11 }
+	case "omnibuf.conformance.TestAllTypes":
+		return func(id uint64) bool { return (id >= 1 && id <= 16) || id == 20 }
+	case "omnibuf.conformance.TreeNode":
+		return func(id uint64) bool { return id >= 1 && id <= 7 }
+	case "omnibuf.conformance.NestedCluster":
+		return func(id uint64) bool { return id >= 1 && id <= 4 }
+	default:
+		return nil
+	}
 }
 
 // CompareOutputBytesSemantic compares two re-encoded OmniBuf payloads using a blind-decode
