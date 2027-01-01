@@ -1,0 +1,186 @@
+# OmniBuf Crucible Docker Fleet Manifest
+# Maps all 21+ adapters to the three container cohort agents over crucible-net.
+
+[fleet]
+corpus_path = "/repos/omnibuf-go/internal/conformance/conformance_corpus.json"
+state_dir = "/state"
+
+# ==============================================================================
+# Cohort 1: Native Systems (adapters-native:9001)
+# ==============================================================================
+
+[[runtime]]
+name = "go"
+cohort = "native"
+transport = "http"
+endpoint = "http://adapters-native:9001/exec/go"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 250
+
+[[runtime]]
+name = "rs"
+cohort = "native"
+transport = "http"
+endpoint = "http://adapters-native:9001/exec/rs"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 250
+
+[[runtime]]
+name = "cpp"
+cohort = "native"
+transport = "http"
+endpoint = "http://adapters-native:9001/exec/cpp"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 250
+
+[[runtime]]
+name = "cpp-asan"
+cohort = "native"
+transport = "http"
+endpoint = "http://adapters-native:9001/exec/cpp-asan"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 500
+
+[[runtime]]
+name = "gamemaker"
+cohort = "native"
+transport = "http"
+endpoint = "http://adapters-native:9001/exec/gamemaker"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 250
+
+[[runtime]]
+name = "gamemaker-asan"
+cohort = "native"
+transport = "http"
+endpoint = "http://adapters-native:9001/exec/gamemaker-asan"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 500
+
+[[runtime]]
+name = "unreal"
+cohort = "native"
+transport = "http"
+endpoint = "http://adapters-native:9001/exec/unreal"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 300
+
+[[runtime]]
+name = "zig"
+cohort = "native"
+transport = "http"
+endpoint = "http://adapters-native:9001/exec/zig"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 250
+
+# ==============================================================================
+# Cohort 2: Managed / JIT VMs (adapters-jvm-dotnet:9002)
+# ==============================================================================
+
+[[runtime]]
+name = "java"
+cohort = "jvm-dotnet"
+transport = "http"
+endpoint = "http://adapters-jvm-dotnet:9002/exec/java"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+
+[[runtime]]
+name = "kt"
+cohort = "jvm-dotnet"
+transport = "http"
+endpoint = "http://adapters-jvm-dotnet:9002/exec/kt"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+
+[[runtime]]
+name = "cs"
+cohort = "jvm-dotnet"
+transport = "http"
+endpoint = "http://adapters-jvm-dotnet:9002/exec/cs"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+
+[[runtime]]
+name = "unity"
+cohort = "jvm-dotnet"
+transport = "http"
+endpoint = "http://adapters-jvm-dotnet:9002/exec/unity"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 2000
+
+[[runtime]]
+name = "dart"
+cohort = "jvm-dotnet"
+transport = "http"
+endpoint = "http://adapters-jvm-dotnet:9002/exec/dart"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+
+# ==============================================================================
+# Cohort 3: Scripting & Embedded (adapters-scripting:9003)
+# ==============================================================================
+
+[[runtime]]
+name = "es"
+cohort = "scripting"
+transport = "http"
+endpoint = "http://adapters-scripting:9003/exec/es"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+
+[[runtime]]
+name = "py"
+cohort = "scripting"
+transport = "http"
+endpoint = "http://adapters-scripting:9003/exec/py"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+
+[[runtime]]
+name = "php-ext"
+cohort = "scripting"
+transport = "http"
+endpoint = "http://adapters-scripting:9003/exec/php-ext"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+
+[[runtime]]
+name = "php-pure"
+cohort = "scripting"
+transport = "http"
+endpoint = "http://adapters-scripting:9003/exec/php-pure"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2500
+
+[[runtime]]
+name = "rb"
+cohort = "scripting"
+transport = "http"
+endpoint = "http://adapters-scripting:9003/exec/rb"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+
+[[runtime]]
+name = "elixir"
+cohort = "scripting"
+transport = "http"
+endpoint = "http://adapters-scripting:9003/exec/elixir"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2500
+
+[[runtime]]
+name = "luau"
+cohort = "scripting"
+transport = "http"
+endpoint = "http://adapters-scripting:9003/exec/luau"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 2500
+
+[[runtime]]
+name = "blood"
+cohort = "native"
+transport = "http"
+endpoint = "http://adapters-native:9001/exec/blood"
+tiers = ["blind", "struct"]
+timeout_ms = 500

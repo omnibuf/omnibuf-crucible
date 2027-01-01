@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1.7
+# Ring 2 Deep Verification: cargo-mutants, gremlins, ASan/UBSan + 0xDE poisoning, Rust Miri, Schema Codegen Fuzzing
+
+FROM golang:1.25-bookworm
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      bash build-essential ca-certificates clang cmake curl git jq ninja-build \
+      protobuf-compiler libprotobuf-dev python3 && \
+    rm -rf /var/lib/apt/lists/*
+
+ENV PATH="/usr/local/go/bin:/root/go/bin:/root/.cargo/bin:${PATH}"
+
+# Install Rust stable + nightly + Miri + cargo-mutants, and Go gremlins
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable && \
+    rustup toolchain install nightly --component miri && \
+    cargo install cargo-mutants --locked || true && \
+    go install github.com/go-gremlins/gremlins/cmd/gremlins@latest || true
+
+COPY scripts /app/scripts
+RUN chmod +x /app/scripts/*.sh
+
+WORKDIR /app
+ENTRYPOINT ["/app/scripts/ring2-runner.sh"]

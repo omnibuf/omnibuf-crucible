@@ -1,0 +1,214 @@
+# OmniBuf Crucible 24/7 Continuous Fuzzing & Differential Testing Stack
+# Designed to live cleanly at /home/kevin/stacks/omnibuf-crucible on ditto.
+
+services:
+  adapters-native:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.adapters-native
+    container_name: crucible-adapters-native
+    restart: unless-stopped
+    cpus: "${ADAPTERS_NATIVE_CPUS:-1.5}"
+    mem_limit: "${ADAPTERS_NATIVE_MEM_LIMIT:-1024m}"
+    environment:
+      - CRUCIBLE_COHORT=native
+      - OMNIBUF_REPOS_DIR=/repos
+      - SYNC_INTERVAL=${SYNC_INTERVAL:-30m}
+    volumes:
+      - ./config:/config:ro
+      - ${OMNIBUF_REPOS_DIR:-./repos}:/repos:ro
+      - ${CRUCIBLE_STATE_DIR:-./state}:/state
+    networks:
+      - crucible-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9001/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  adapters-jvm-dotnet:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.adapters-jvm-dotnet
+    container_name: crucible-adapters-jvm-dotnet
+    restart: unless-stopped
+    cpus: "${ADAPTERS_JVM_DOTNET_CPUS:-1.5}"
+    mem_limit: "${ADAPTERS_JVM_DOTNET_MEM_LIMIT:-2048m}"
+    environment:
+      - CRUCIBLE_COHORT=jvm-dotnet
+      - OMNIBUF_REPOS_DIR=/repos
+    volumes:
+      - ./config:/config:ro
+      - ${OMNIBUF_REPOS_DIR:-./repos}:/repos:ro
+      - ${CRUCIBLE_STATE_DIR:-./state}:/state
+    networks:
+      - crucible-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9002/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+
+  adapters-scripting:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.adapters-scripting
+    container_name: crucible-adapters-scripting
+    restart: unless-stopped
+    cpus: "${ADAPTERS_SCRIPTING_CPUS:-1.5}"
+    mem_limit: "${ADAPTERS_SCRIPTING_MEM_LIMIT:-1536m}"
+    environment:
+      - CRUCIBLE_COHORT=scripting
+      - OMNIBUF_REPOS_DIR=/repos
+    volumes:
+      - ./config:/config:ro
+      - ${OMNIBUF_REPOS_DIR:-./repos}:/repos:ro
+      - ${CRUCIBLE_STATE_DIR:-./state}:/state
+    networks:
+      - crucible-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9003/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  ring0-fuzzer:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.orchestrator
+    container_name: crucible-ring0-fuzzer
+    restart: unless-stopped
+    cpus: "${RING0_CPUS:-2.0}"
+    mem_limit: "${RING0_MEM_LIMIT:-1536m}"
+    command:
+      - /usr/local/bin/crucible-ring0
+      - --config=/config/runtimes.docker.toml
+      - --state=/state
+      - --dict=/app/dict/omnibuf.dict
+      - --workers=${RING0_WORKERS:-4}
+      - --cohort=native
+    depends_on:
+      adapters-native:
+        condition: service_healthy
+    volumes:
+      - ./config:/config:ro
+      - ./dict:/app/dict:ro
+      - ${OMNIBUF_REPOS_DIR:-./repos}:/repos:ro
+      - ${CRUCIBLE_STATE_DIR:-./state}:/state
+    networks:
+      - crucible-net
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /state/ring0-status.json"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  ring1-fleet:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.orchestrator
+    container_name: crucible-ring1-fleet
+    restart: unless-stopped
+    cpus: "${RING1_CPUS:-1.5}"
+    mem_limit: "${RING1_MEM_LIMIT:-1024m}"
+    environment:
+      - OMNIBUF_REPOS_DIR=/repos
+      - WEBHOOK_URL=${WEBHOOK_URL:-}
+      - NTFY_URL=${NTFY_URL:-}
+      - NTFY_TOPIC=${NTFY_TOPIC:-omnibuf-crucible}
+    command:
+      - /usr/local/bin/crucible-fleet
+      - --config=/config/runtimes.docker.toml
+      - --state=/state
+      - --dict=/app/dict/omnibuf.dict
+      - --repos=/repos
+      - --concurrency=${RING1_CONCURRENCY:-6}
+      - --sweep-interval=${SWEEP_INTERVAL:-15m}
+      - --matrix-interval=${MATRIX_INTERVAL:-1h}
+      - --status-interval=${STATUS_INTERVAL:-15s}
+    depends_on:
+      adapters-native:
+        condition: service_healthy
+      adapters-jvm-dotnet:
+        condition: service_healthy
+      adapters-scripting:
+        condition: service_healthy
+    volumes:
+      - ./config:/config:ro
+      - ./dict:/app/dict:ro
+      - ${OMNIBUF_REPOS_DIR:-./repos}:/repos:ro
+      - ${CRUCIBLE_STATE_DIR:-./state}:/state
+    networks:
+      - crucible-net
+      - crucible-egress
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /state/status.json"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  ring2-deep:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ring2
+    container_name: crucible-ring2-deep
+    restart: unless-stopped
+    cpus: "${RING2_CPUS:-1.0}"
+    mem_limit: "${RING2_MEM_LIMIT:-2048m}"
+    environment:
+      - OMNIBUF_REPOS_DIR=/repos
+      - CRUCIBLE_STATE_DIR=/state
+      - RING2_FAST_INTERVAL=${RING2_FAST_INTERVAL:-6h}
+      - RING2_MUTATION_INTERVAL=${RING2_MUTATION_INTERVAL:-24h}
+      - SYNC_INTERVAL=${SYNC_INTERVAL:-30m}
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ${OMNIBUF_REPOS_DIR:-./repos}:/repos
+      - ${CRUCIBLE_STATE_DIR:-./state}:/state
+    networks:
+      - crucible-net
+      - crucible-egress
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /state/ring2-status.json || exit 1"]
+      interval: 60s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.orchestrator
+    container_name: crucible-dashboard
+    restart: unless-stopped
+    cpus: "${DASHBOARD_CPUS:-0.25}"
+    mem_limit: "${DASHBOARD_MEM_LIMIT:-128m}"
+    command:
+      - /usr/local/bin/crucible-dashboard
+      - --listen=:8787
+      - --state=/state
+    ports:
+      - "${DASHBOARD_BIND:-0.0.0.0}:${DASHBOARD_PORT:-8787}:8787"
+    volumes:
+      - ${CRUCIBLE_STATE_DIR:-./state}:/state:ro
+    networks:
+      - crucible-net
+      - crucible-egress
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8787/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  crucible-net:
+    driver: bridge
+    internal: true
+  crucible-egress:
+    driver: bridge

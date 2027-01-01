@@ -1,0 +1,211 @@
+# Local Workstation Fleet Manifest
+# Points directly at sibling omnibuf-* checkout binaries for instant local runs.
+# Runtimes marked optional = true are skipped automatically if not built yet.
+
+[fleet]
+corpus_path = "../omnibuf-go/internal/conformance/conformance_corpus.json"
+state_dir = "./state/local"
+
+# ==============================================================================
+# Native Systems
+# ==============================================================================
+
+[[runtime]]
+name = "go"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-go/bin/conformance-go"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 500
+optional = true
+
+[[runtime]]
+name = "rs"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-rs/target/release/conformance-rs"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 500
+optional = true
+
+[[runtime]]
+name = "cpp"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-cpp/build/conformance-cpp"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 500
+optional = true
+
+[[runtime]]
+name = "gamemaker"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-gamemaker/build/conformance-gm"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 500
+optional = true
+
+[[runtime]]
+name = "gamemaker-asan"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-gamemaker/build-san/conformance-gm"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 1000
+optional = true
+env = ["ASAN_OPTIONS=detect_leaks=0:abort_on_error=1", "UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1"]
+
+[[runtime]]
+name = "unreal"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-unreal/build/conformance_unreal"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 500
+optional = true
+
+[[runtime]]
+name = "unreal-asan"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-unreal/build-san/conformance_unreal"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 1000
+optional = true
+env = ["ASAN_OPTIONS=detect_leaks=0:abort_on_error=1", "UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1"]
+
+[[runtime]]
+name = "zig"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-zig/zig-out/bin/conformance-zig"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 500
+optional = true
+
+[[runtime]]
+name = "swift"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-swift/.build/arm64-apple-macosx/release/conformance-swift"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 500
+optional = true
+
+[[runtime]]
+name = "blood"
+cohort = "native"
+transport = "local"
+command = "../omnibuf-blood/bin/conformance-blood"
+tiers = ["blind", "struct"]
+timeout_ms = 1000
+optional = true
+
+# ==============================================================================
+# Managed / JIT VMs
+# ==============================================================================
+
+[[runtime]]
+name = "java"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "../omnibuf-java/bin/conformance-java"
+workdir = "../omnibuf-java"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2500
+optional = true
+
+[[runtime]]
+name = "kt"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "../omnibuf-kt/bin/conformance-kt"
+workdir = "../omnibuf-kt"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2500
+optional = true
+
+[[runtime]]
+name = "cs"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "dotnet"
+args = ["src/OmniBuf.Conformance/bin/Release/net8.0/OmniBuf.Conformance.dll"]
+workdir = "../omnibuf-cs"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2500
+optional = true
+
+[[runtime]]
+name = "unity"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "dotnet"
+args = ["src/OmniBuf.Unity.Conformance/bin/Release/net8.0/OmniBuf.Unity.Conformance.dll"]
+workdir = "../omnibuf-unity"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 2500
+optional = true
+
+[[runtime]]
+name = "dart"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "../omnibuf-dart/bin/conformance_dart"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+optional = true
+
+# ==============================================================================
+# Scripting & Embedded
+# ==============================================================================
+
+[[runtime]]
+name = "es"
+cohort = "scripting"
+transport = "local"
+command = "node"
+args = ["../omnibuf-es/packages/omnibuf-node/dist/bin/conformance-es.js"]
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+optional = true
+
+[[runtime]]
+name = "py"
+cohort = "scripting"
+transport = "local"
+command = "../omnibuf-py/.venv/bin/conformance-py"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+optional = true
+
+[[runtime]]
+name = "php"
+cohort = "scripting"
+transport = "local"
+command = "../omnibuf-php/bin/conformance-php"
+workdir = "../omnibuf-php"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+optional = true
+
+[[runtime]]
+name = "rb"
+cohort = "scripting"
+transport = "local"
+command = "../omnibuf-rb/bin/conformance-rb"
+workdir = "../omnibuf-rb"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+optional = true
+
+[[runtime]]
+name = "elixir"
+cohort = "scripting"
+transport = "local"
+command = "../omnibuf-elixir/conformance-elixir"
+workdir = "../omnibuf-elixir"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 3000
+optional = true

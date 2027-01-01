@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1.7
+# Scripting & Embedded Cohort: TypeScript/Node, Python, PHP (ext + pure), Ruby, Elixir, Luau
+
+FROM golang:1.25-bookworm AS agent-builder
+WORKDIR /src
+COPY go.mod ./
+COPY internal ./internal
+COPY cmd/crucible-agent ./cmd/crucible-agent
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crucible-agent ./cmd/crucible-agent
+
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      bash build-essential ca-certificates curl elixir erlang-nox git \
+      nodejs npm php-cli php-dev python3 python3-pip python3-venv ruby ruby-dev wget && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=agent-builder /out/crucible-agent /usr/local/bin/crucible-agent
+COPY scripts/start-cohort-scripting.sh /usr/local/bin/start-cohort.sh
+RUN chmod +x /usr/local/bin/start-cohort.sh && mkdir -p /opt/crucible/adapters
+
+EXPOSE 9003
+ENTRYPOINT ["/usr/local/bin/start-cohort.sh"]

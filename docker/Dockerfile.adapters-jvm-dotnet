@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1.7
+# Managed / JIT VM Cohort: Java, Kotlin, C#, Unity, Dart
+
+FROM golang:1.25-bookworm AS agent-builder
+WORKDIR /src
+COPY go.mod ./
+COPY internal ./internal
+COPY cmd/crucible-agent ./cmd/crucible-agent
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crucible-agent ./cmd/crucible-agent
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0-bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      bash ca-certificates curl git openjdk-17-jdk-headless unzip wget && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=agent-builder /out/crucible-agent /usr/local/bin/crucible-agent
+COPY scripts/start-cohort-jvm-dotnet.sh /usr/local/bin/start-cohort.sh
+RUN chmod +x /usr/local/bin/start-cohort.sh && mkdir -p /opt/crucible/adapters
+
+EXPOSE 9002
+ENTRYPOINT ["/usr/local/bin/start-cohort.sh"]

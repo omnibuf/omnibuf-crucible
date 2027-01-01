@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1.7
+# Native Systems Cohort: Go, Rust, C++20 (+ ASan/UBSan), GameMaker C99 (+ ASan/UBSan), Unreal C++20, Zig
+
+FROM golang:1.25-bookworm AS agent-builder
+WORKDIR /src
+COPY go.mod ./
+COPY internal ./internal
+COPY cmd/crucible-agent ./cmd/crucible-agent
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crucible-agent ./cmd/crucible-agent
+
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      bash build-essential ca-certificates clang cmake curl git ninja-build \
+      pkg-config protobuf-compiler libprotobuf-dev wget xz-utils && \
+    rm -rf /var/lib/apt/lists/*
+
+# Go toolchain for building conformance-go from /repos/omnibuf-go
+COPY --from=agent-builder /usr/local/go /usr/local/go
+ENV PATH="/usr/local/go/bin:/root/.cargo/bin:/opt/zig:${PATH}"
+
+# Rust toolchain (stable) for conformance-rs
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+
+COPY --from=agent-builder /out/crucible-agent /usr/local/bin/crucible-agent
+COPY scripts/start-cohort-native.sh /usr/local/bin/start-cohort.sh
+RUN chmod +x /usr/local/bin/start-cohort.sh && mkdir -p /opt/crucible/adapters
+
+EXPOSE 9001
+ENTRYPOINT ["/usr/local/bin/start-cohort.sh"]

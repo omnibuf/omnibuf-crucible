@@ -1,0 +1,90 @@
+# OmniBuf Wire Format v2.1 Fuzzing Dictionary (libFuzzer / AFL / Crucible format)
+
+# ---- Prefix-Varint edge markers ----
+pv_zero="\x01"
+pv_1b_max="\xff"
+pv_2b_min="\x02\x02"
+pv_2b_max="\xfe\xff"
+pv_4b_min="\x04\x00\x01\x00"
+pv_4b_max="\xfc\xff\xff\xff"
+pv_9b_zero="\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+pv_9b_max="\x00\xff\xff\xff\xff\xff\xff\xff\xff"
+pv_9b_i64_max="\x00\xff\xff\xff\xff\xff\xff\xff\x7f"
+pv_9b_js_safe="\x00\xff\xff\xff\xff\xff\xff\x1f\x00"
+pv_9b_js_unsafe="\x00\x01\x00\x00\x00\x00\x00\x20\x00"
+
+# ---- Reserved 9-byte Prefix-Varint markers (b & 0x07 == 0 && b != 0 -> MUST REJECT) ----
+pv_reserved_08="\x08\x00\x00\x00\x00\x00\x00\x00\x00"
+pv_reserved_10="\x10\x00\x00\x00\x00\x00\x00\x00\x00"
+pv_reserved_80="\x80\x00\x00\x00\x00\x00\x00\x00\x00"
+pv_reserved_f8="\xf8\x00\x00\x00\x00\x00\x00\x00\x00"
+
+# ---- Field #0 SchemaMeta headers (Tag = (0<<4)|12 -> 0x0C -> 1B varint 0x19) ----
+field0_submsg_empty="\x19\x01"
+field0_bad_wt_uint="\x01\x01"
+field0_bad_wt_str="\x15\x01"
+field0_schema_min="\x19\x1b\x5d\x17\x00\x0a\x03\x03\x07foo"
+
+# ---- Common 1-byte field tags (field 1..7 across wire types 0..15) ----
+tag_f1_uint="\x21"
+tag_f1_sint="\x23"
+tag_f1_bool_false="\x25"
+tag_f1_bool_true="\x27"
+tag_f1_fixed32="\x29"
+tag_f1_fixed64="\x2b"
+tag_f1_sfixed32="\x2d"
+tag_f1_sfixed64="\x2f"
+tag_f1_float32="\x31"
+tag_f1_float64="\x33"
+tag_f1_string="\x35"
+tag_f1_bytes="\x37"
+tag_f1_submsg="\x39"
+tag_f1_array="\x3b"
+tag_f1_map="\x3d"
+tag_f1_extended="\x3f"
+
+# ---- Overflow field IDs (field 16, field 20, field 536870911, field 536870912 invalid) ----
+tag_f16_fixed64="\x16\x04"
+tag_f20_string="\x2a\x05"
+tag_fmax_uint="\x84\xff\xff\xff"
+tag_foverflow_invalid="\x00\x00\x00\x00\x00\x02\x00\x00\x00"
+
+# ---- WireArray / WireMap container headers + illegal reserved upper 4 bits ----
+arr_empty_uint="\x3b\x05\x00\x01"
+arr_empty_str="\x3b\x05\x0a\x01"
+arr_illegal_bool_true="\x3b\x05\x03\x01"
+arr_illegal_upper_bits="\x3b\x05\x10\x01"
+arr_illegal_wt_ff="\x3b\x05\xff\x01"
+map_empty_str_uint="\x3d\x07\x0a\x00\x01"
+map_illegal_key_float="\x3d\x07\x08\x00\x01"
+map_illegal_upper_bits="\x3d\x07\x2a\x00\x01"
+
+# ---- Allocation bomb count varints inside tiny ByteLen containers ----
+bomb_arr_2e28="\x3b\x0b\x00\x04\x00\x00\x80"
+bomb_arr_2e30="\x3b\x15\x00\x00\x00\x00\x00\x40\x00\x00\x00\x00"
+bomb_map_2e30="\x3d\x17\x0a\x00\x00\x00\x00\x00\x40\x00\x00\x00\x00"
+
+# ---- WireExtended (0x0F) frames ----
+ext_empty_invalid="\x3f\x01"
+ext_unknown_id="\x3f\x09\x7f\xde\xad\xbe"
+ext_truncated="\x3f\x21\x03\x01\x02"
+
+# ---- Malformed & edge UTF-8 sequences ----
+utf8_nul="\x35\x07a\x00b"
+utf8_surrogate_high="\x35\x07\xed\xa0\x80"
+utf8_surrogate_low="\x35\x07\xed\xbf\xbf"
+utf8_overlong_nul="\x35\x05\xc0\x80"
+utf8_overlong_slash="\x35\x05\xc0\xaf"
+utf8_truncated_4b="\x35\x07\xf0\x9f\x9a"
+utf8_invalid_cont="\x35\x05\x80\xbf"
+utf8_astral_rocket="\x35\x09\xf0\x9f\x9a\x80"
+utf8_fullwidth_ff01="\x35\x07\xef\xbc\x81"
+
+# ---- Floating-point IEEE-754 edge patterns ----
+f32_neg_zero="\x31\x00\x00\x00\x80"
+f32_qnan="\x31\x00\x00\xc0\x7f"
+f32_inf="\x31\x00\x00\x80\x7f"
+f64_neg_zero="\x33\x00\x00\x00\x00\x00\x00\x00\x80"
+f64_qnan="\x33\x00\x00\x00\x00\x00\x00\xf8\x7f"
+f64_snan="\x33\x01\x00\x00\x00\x00\x00\xf0\x7f"
+f64_subnormal="\x33\x01\x00\x00\x00\x00\x00\x00\x00"

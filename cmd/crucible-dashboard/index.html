@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniBuf Crucible</title>
+<style>
+  :root {
+    --bg: #0c0f14;
+    --surface: #131822;
+    --surface-alt: #1a2130;
+    --border: #253045;
+    --text: #e6edf7;
+    --muted: #8b9bb4;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+    --accent: #38bdf8;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: 0.02em;
+  }
+  .pulse {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 8px var(--ok);
+  }
+  .meta { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  main { max-width: 1440px; margin: 0 auto; padding: 20px 24px 48px; }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .kpi .value { font-size: 24px; font-weight: 700; font-family: var(--mono); margin-top: 4px; }
+  .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; font-family: var(--mono); }
+  h2 {
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 24px 0 12px;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; }
+  @media (max-width: 1024px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    overflow: hidden;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+  tr:hover td { background: var(--surface-alt); }
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-family: var(--mono);
+    font-weight: 600;
+  }
+  .b-ok { background: rgba(34,197,94,0.16); color: var(--ok); }
+  .b-bad { background: rgba(239,68,68,0.18); color: var(--bad); }
+  .b-warn { background: rgba(245,158,11,0.18); color: var(--warn); }
+  .b-info { background: rgba(56,189,248,0.16); color: var(--accent); }
+  .mono { font-family: var(--mono); }
+  .matrix-wrap { overflow-x: auto; }
+  .matrix-tbl th, .matrix-tbl td {
+    text-align: center;
+    padding: 5px 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    border: 1px solid var(--border);
+  }
+  .cell-ok { background: rgba(34,197,94,0.16); color: var(--ok); }
+  .cell-bad { background: rgba(239,68,68,0.24); color: #fca5a5; font-weight: 700; }
+  .cell-skip { background: rgba(139,155,180,0.08); color: var(--muted); }
+  .cell-self { background: #0f141d; color: #3b475c; }
+  .finding-row { cursor: pointer; }
+  .detail-box {
+    background: #0a0d12;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 260px;
+  }
+  .empty { color: var(--muted); padding: 18px 0; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="pulse" id="health-dot"></span>
+    <span>OmniBuf Crucible</span>
+  </div>
+  <div class="meta" id="header-meta">Loading live status...</div>
+</header>
+
+<main>
+  <section class="kpis" id="kpi-strip"></section>
+
+  <div class="grid-2">
+    <div class="card">
+      <h2 style="margin-top:0">Runtime Fleet Health</h2>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Runtime</th>
+              <th>Cohort</th>
+              <th>Status</th>
+              <th>Execs</th>
+              <th>Avg Latency</th>
+              <th>Crashes</th>
+              <th>Timeouts</th>
+            </tr>
+          </thead>
+          <tbody id="runtimes-body">
+            <tr><td colspan="7" class="empty">Waiting for fleet telemetry...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">N x N Cross-Encoder Matrix</h2>
+      <div id="matrix-meta" class="meta" style="margin-bottom:10px">No matrix run yet</div>
+      <div class="matrix-wrap" id="matrix-container">
+        <div class="empty">Waiting for first cross-encoder cycle...</div>
+      </div>
+    </div>
+  </div>
+
+  <h2>Unique Findings</h2>
+  <div class="grid-2">
+    <div class="card">
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Fingerprint</th>
+              <th>Kind</th>
+              <th>Tier</th>
+              <th>Size</th>
+              <th>Summary</th>
+            </tr>
+          </thead>
+          <tbody id="findings-body">
+            <tr><td colspan="5" class="empty">Zero disagreements recorded.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="finding-inspector">
+      <h2 style="margin-top:0">Finding Inspector</h2>
+      <div class="empty">Select a finding to inspect hex bytes, runtime matrix, and JSON diffs.</div>
+    </div>
+  </div>
+</main>
+
+<script>
+let selectedFP = null;
+
+async function fetchJSON(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+function fmtNum(n) {
+  return Number(n || 0).toLocaleString();
+}
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function renderStatus(st) {
+  const dot = document.getElementById("health-dot");
+  dot.style.background = st.open_findings > 0 ? "var(--warn)" : "var(--ok)";
+  document.getElementById("header-meta").textContent =
+    `mode=${st.mode || "init"} | uptime=${st.uptime_sec || 0}s | updated=${st.updated_at || "-"}`;
+
+  const r0 = st.ring0 || {};
+  const m = st.last_matrix || {};
+  const kpis = [
+    { label: "Ring 0 Exec/s", value: (r0.execs_per_sec || 0).toFixed(0), sub: `${fmtNum(r0.total_execs)} total / ${fmtNum(r0.unique_edges)} edges` },
+    { label: "Fleet Exec/s", value: (st.execs_per_sec || 0).toFixed(1), sub: `${fmtNum(st.total_adapter_execs)} adapter calls` },
+    { label: "Active Runtimes", value: fmtNum(st.active_runtimes), sub: `${(st.skipped_runtimes || []).length} skipped` },
+    { label: "Open Findings", value: fmtNum(st.open_findings), sub: st.open_findings > 0 ? "triage required" : "all consensus clean" },
+    { label: "Frontier Queue", value: fmtNum(st.frontier_pending), sub: `${fmtNum(st.frontier_processed)} replayed` },
+    { label: "Matrix Dedupe", value: m.dedupe_saved_pct ? m.dedupe_saved_pct.toFixed(1) + "%" : "n/a", sub: `${fmtNum(m.passed_checks)} pass / ${fmtNum(m.failed_checks)} fail` },
+  ];
+  document.getElementById("kpi-strip").innerHTML = kpis.map(k => `
+    <div class="kpi">
+      <div class="label">${esc(k.label)}</div>
+      <div class="value">${esc(k.value)}</div>
+      <div class="sub">${esc(k.sub)}</div>
+    </div>
+  `).join("");
+
+  const tbody = document.getElementById("runtimes-body");
+  const runtimes = st.runtimes || [];
+  if (runtimes.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty">No active runtimes reported yet.</td></tr>`;
+  } else {
+    tbody.innerHTML = runtimes.map(r => `
+      <tr>
+        <td class="mono">${esc(r.name)}</td>
+        <td><span class="badge b-info">${esc(r.cohort || "local")}</span></td>
+        <td>${r.healthy ? '<span class="badge b-ok">healthy</span>' : '<span class="badge b-bad">degraded</span>'}</td>
+        <td class="mono">${fmtNum(r.exec_count)}</td>
+        <td class="mono">${fmtNum(r.avg_latency_us)} us</td>
+        <td class="mono">${r.crash_count > 0 ? `<span class="badge b-bad">${r.crash_count}</span>` : "0"}</td>
+        <td class="mono">${r.timeout_count > 0 ? `<span class="badge b-warn">${r.timeout_count}</span>` : "0"}</td>
+      </tr>
+    `).join("");
+  }
+
+  renderMatrix(st.last_matrix);
+}
+
+function renderMatrix(m) {
+  const meta = document.getElementById("matrix-meta");
+  const container = document.getElementById("matrix-container");
+  if (!m || !m.runtimes || m.runtimes.length === 0) {
+    meta.textContent = "No matrix cycle completed yet";
+    container.innerHTML = `<div class="empty">Waiting for first cross-encoder cycle...</div>`;
+    return;
+  }
+  meta.textContent = `seeds=${m.seeds_tested} | unique_blobs=${m.unique_blobs} | saved=${(m.dedupe_saved_pct || 0).toFixed(1)}% | ${m.duration_ms}ms`;
+  const cellMap = {};
+  for (const c of (m.cells || [])) {
+    cellMap[c.encoder + "->" + c.decoder] = c;
+  }
+  let html = `<table class="matrix-tbl"><thead><tr><th>enc \\ dec</th>`;
+  for (const dec of m.runtimes) html += `<th>${esc(dec)}</th>`;
+  html += `</tr></thead><tbody>`;
+  for (const enc of m.runtimes) {
+    html += `<tr><th>${esc(enc)}</th>`;
+    for (const dec of m.runtimes) {
+      if (enc === dec) {
+        html += `<td class="cell-self">.</td>`;
+        continue;
+      }
+      const c = cellMap[enc + "->" + dec];
+      if (!c || (c.passed === 0 && c.failed === 0)) {
+        html += `<td class="cell-skip">-</td>`;
+      } else if (c.failed > 0) {
+        html += `<td class="cell-bad" title="${esc(enc)} -> ${esc(dec)}: ${c.passed} pass, ${c.failed} fail">${c.failed}F</td>`;
+      } else {
+        html += `<td class="cell-ok" title="${esc(enc)} -> ${esc(dec)}: ${c.passed} pass">${c.passed}</td>`;
+      }
+    }
+    html += `</tr>`;
+  }
+  html += `</tbody></table>`;
+  container.innerHTML = html;
+}
+
+function renderFindings(data) {
+  const list = data.findings || [];
+  const tbody = document.getElementById("findings-body");
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty">Zero disagreements recorded.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = list.map(f => `
+    <tr class="finding-row" onclick="loadFinding('${esc(f.fingerprint)}')">
+      <td class="mono"><span class="badge b-bad">${esc(f.fingerprint)}</span></td>
+      <td class="mono">${esc(f.kind)}</td>
+      <td class="mono">${esc(f.tier)}</td>
+      <td class="mono">${f.minimized_bytes}B</td>
+      <td>${esc(f.detail)}</td>
+    </tr>
+  `).join("");
+
+  if (!selectedFP && list.length > 0) {
+    loadFinding(list[0].fingerprint);
+  }
+}
+
+async function loadFinding(fp) {
+  selectedFP = fp;
+  const box = document.getElementById("finding-inspector");
+  try {
+    const bundle = await fetchJSON("/api/findings/" + encodeURIComponent(fp));
+    const m = bundle.manifest;
+    let jsonBlock = "";
+    if (m.json_diffs && Object.keys(m.json_diffs).length > 0) {
+      jsonBlock = `
+        <div class="meta" style="margin:12px 0 4px">JSON Diffs (${esc(m.first_diff_path || "$")})</div>
+        <div class="detail-box">${esc(JSON.stringify(m.json_diffs, null, 2))}</div>
+      `;
+    }
+    const matrixRows = (bundle.matrix || []).map(r => `
+      <tr>
+        <td class="mono">${esc(r.runtime)}</td>
+        <td><span class="badge ${r.status === 'accept' ? 'b-ok' : r.status === 'skip' ? 'b-info' : 'b-bad'}">${esc(r.status)}</span></td>
+        <td class="mono">${esc(r.parse_error || r.runtime_error || r.serialize_error || r.signal || r.skipped || "ok")}</td>
+      </tr>
+    `).join("");
+
+    box.innerHTML = `
+      <h2 style="margin-top:0">Finding ${esc(m.fingerprint)}</h2>
+      <div class="meta">${esc(m.kind)} | ${esc(m.tier)} | ${esc(m.message_type)} | ${m.original_bytes}B -> ${m.minimized_bytes}B</div>
+      <p>${esc(m.detail)}</p>
+      <div class="meta" style="margin:8px 0 4px">Minimized Wire Hex (${m.minimized_bytes} bytes)</div>
+      <div class="detail-box">${esc(m.input_hex || "(empty)")}</div>
+      ${jsonBlock}
+      <div class="meta" style="margin:12px 0 4px">Per-Runtime Matrix</div>
+      <table>
+        <thead><tr><th>Runtime</th><th>Status</th><th>Detail</th></tr></thead>
+        <tbody>${matrixRows}</tbody>
+      </table>
+    `;
+  } catch (e) {
+    box.innerHTML = `<div class="empty">Failed to load finding: ${esc(e.message)}</div>`;
+  }
+}
+
+async function refresh() {
+  try {
+    const [st, fn] = await Promise.all([
+      fetchJSON("/api/status"),
+      fetchJSON("/api/findings"),
+    ]);
+    renderStatus(st);
+    renderFindings(fn);
+  } catch (err) {
+    document.getElementById("header-meta").textContent = "API error: " + err.message;
+  }
+}
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

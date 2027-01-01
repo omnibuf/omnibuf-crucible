@@ -1,0 +1,257 @@
+# Container-side local adapter manifest consumed by crucible-agent inside
+# adapters-native, adapters-jvm-dotnet, and adapters-scripting containers.
+
+[fleet]
+corpus_path = "/repos/omnibuf-go/internal/conformance/conformance_corpus.json"
+state_dir = "/state"
+
+# ---- adapters-native ----
+
+[[runtime]]
+name = "go"
+cohort = "native"
+transport = "local"
+command = "/opt/crucible/adapters/conformance-go"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 250
+memory_mb = 256
+pool_size = 2
+optional = true
+
+[[runtime]]
+name = "rs"
+cohort = "native"
+transport = "local"
+command = "/opt/crucible/adapters/conformance-rs"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 250
+memory_mb = 256
+pool_size = 2
+optional = true
+
+[[runtime]]
+name = "cpp"
+cohort = "native"
+transport = "local"
+command = "/opt/crucible/adapters/conformance-cpp"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 250
+memory_mb = 256
+pool_size = 2
+optional = true
+
+[[runtime]]
+name = "cpp-asan"
+cohort = "native"
+transport = "local"
+command = "/opt/crucible/adapters/conformance-cpp-asan"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 500
+memory_mb = 512
+pool_size = 1
+optional = true
+env = ["ASAN_OPTIONS=detect_leaks=0:abort_on_error=1", "UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1"]
+
+[[runtime]]
+name = "gamemaker"
+cohort = "native"
+transport = "local"
+command = "/opt/crucible/adapters/conformance-gm"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 250
+memory_mb = 256
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "gamemaker-asan"
+cohort = "native"
+transport = "local"
+command = "/opt/crucible/adapters/conformance-gm-asan"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 500
+memory_mb = 512
+pool_size = 1
+optional = true
+env = ["ASAN_OPTIONS=detect_leaks=0:abort_on_error=1", "UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1"]
+
+[[runtime]]
+name = "unreal"
+cohort = "native"
+transport = "local"
+command = "/opt/crucible/adapters/conformance-unreal"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 300
+memory_mb = 256
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "zig"
+cohort = "native"
+transport = "local"
+command = "/opt/crucible/adapters/conformance-zig"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 250
+memory_mb = 256
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "blood"
+cohort = "native"
+transport = "local"
+command = "/opt/crucible/adapters/conformance-blood"
+tiers = ["blind", "struct"]
+timeout_ms = 500
+memory_mb = 256
+pool_size = 1
+optional = true
+
+# ---- adapters-jvm-dotnet ----
+
+[[runtime]]
+name = "java"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "/repos/omnibuf-java/bin/conformance-java"
+workdir = "/repos/omnibuf-java"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+memory_mb = 1024
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "kt"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "/repos/omnibuf-kt/bin/conformance-kt"
+workdir = "/repos/omnibuf-kt"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+memory_mb = 1024
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "cs"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "/opt/crucible/adapters/OmniBuf.Conformance"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+memory_mb = 1024
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "unity"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "/opt/crucible/adapters/OmniBuf.Unity.Conformance"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 2000
+memory_mb = 1024
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "dart"
+cohort = "jvm-dotnet"
+transport = "local"
+command = "/opt/crucible/adapters/conformance_dart"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+memory_mb = 512
+pool_size = 1
+optional = true
+
+# ---- adapters-scripting ----
+
+[[runtime]]
+name = "es"
+cohort = "scripting"
+transport = "local"
+command = "node"
+args = ["/repos/omnibuf-es/packages/omnibuf-node/dist/bin/conformance-es.js"]
+workdir = "/repos/omnibuf-es"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+memory_mb = 512
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "py"
+cohort = "scripting"
+transport = "local"
+command = "/opt/crucible/venv/bin/conformance-py"
+workdir = "/repos/omnibuf-py"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+memory_mb = 512
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "php-ext"
+cohort = "scripting"
+transport = "local"
+command = "/repos/omnibuf-php/bin/conformance-php"
+workdir = "/repos/omnibuf-php"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+memory_mb = 512
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "php-pure"
+cohort = "scripting"
+transport = "local"
+command = "php"
+args = ["-n", "/repos/omnibuf-php/bin/conformance-php"]
+workdir = "/repos/omnibuf-php"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2500
+memory_mb = 512
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "rb"
+cohort = "scripting"
+transport = "local"
+command = "/repos/omnibuf-rb/bin/conformance-rb"
+workdir = "/repos/omnibuf-rb"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2000
+memory_mb = 512
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "elixir"
+cohort = "scripting"
+transport = "local"
+command = "/repos/omnibuf-elixir/conformance-elixir"
+workdir = "/repos/omnibuf-elixir"
+tiers = ["blind", "struct", "proto", "plugin"]
+timeout_ms = 2500
+memory_mb = 768
+pool_size = 1
+optional = true
+
+[[runtime]]
+name = "luau"
+cohort = "scripting"
+transport = "local"
+command = "python3"
+args = ["/repos/omnibuf-luau/conformance/run_adapter.py"]
+workdir = "/repos/omnibuf-luau"
+tiers = ["blind", "struct", "plugin"]
+timeout_ms = 2500
+memory_mb = 512
+pool_size = 1
+optional = true
