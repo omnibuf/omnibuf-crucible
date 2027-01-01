@@ -12,10 +12,12 @@ import (
 // Notifier dispatches alerts to WEBHOOK_URL and/or NTFY_URL when a brand-new
 // unique finding fingerprint is saved.
 type Notifier struct {
-	WebhookURL string
-	NtfyURL    string
-	NtfyTopic  string
-	Client     *http.Client
+	WebhookURL   string
+	NtfyURL      string
+	NtfyTopic    string
+	NtfyToken    string
+	NtfyClickURL string
+	Client       *http.Client
 }
 
 // NewNotifier creates a webhook notifier from URL configuration.
@@ -71,9 +73,19 @@ func (n *Notifier) Notify(m *Manifest) {
 		}
 		req, err := http.NewRequest(http.MethodPost, target, strings.NewReader(summary))
 		if err == nil {
+			priority := "high"
+			if m.Kind == "crash" || m.Kind == "timeout" || m.Kind == "runtime_error" {
+				priority = "urgent"
+			}
 			req.Header.Set("Title", fmt.Sprintf("OmniBuf Crucible: %s (%s)", m.Kind, m.Fingerprint))
-			req.Header.Set("Priority", "high")
+			req.Header.Set("Priority", priority)
 			req.Header.Set("Tags", "bug,rotating_light")
+			if n.NtfyToken != "" {
+				req.Header.Set("Authorization", "Bearer "+n.NtfyToken)
+			}
+			if n.NtfyClickURL != "" {
+				req.Header.Set("Click", n.NtfyClickURL)
+			}
 			resp, err := n.Client.Do(req)
 			if err == nil {
 				_ = resp.Body.Close()

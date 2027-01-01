@@ -126,6 +126,8 @@ services:
       - WEBHOOK_URL=${WEBHOOK_URL:-}
       - NTFY_URL=${NTFY_URL:-}
       - NTFY_TOPIC=${NTFY_TOPIC:-omnibuf-crucible}
+      - NTFY_TOKEN=${NTFY_TOKEN:-}
+      - NTFY_CLICK_URL=${NTFY_CLICK_URL:-}
     command:
       - /usr/local/bin/crucible-fleet
       - --config=/config/runtimes.docker.toml

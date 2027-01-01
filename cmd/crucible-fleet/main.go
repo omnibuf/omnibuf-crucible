@@ -123,6 +123,10 @@ func main() {
 	seeds := cfile.ToSeeds()
 
 	notifier := triage.NewNotifier(os.Getenv("WEBHOOK_URL"), os.Getenv("NTFY_URL"), os.Getenv("NTFY_TOPIC"))
+	if notifier != nil {
+		notifier.NtfyToken = strings.TrimSpace(os.Getenv("NTFY_TOKEN"))
+		notifier.NtfyClickURL = strings.TrimSpace(os.Getenv("NTFY_CLICK_URL"))
+	}
 	store, err := triage.NewStore(*stateDir, *reposDir, notifier)
 	if err != nil {
 		log.Fatalf("crucible-fleet: init triage store: %v", err)
