@@ -9,7 +9,7 @@ services:
     container_name: crucible-adapters-native
     restart: unless-stopped
     cpus: "${ADAPTERS_NATIVE_CPUS:-1.5}"
-    mem_limit: "${ADAPTERS_NATIVE_MEM_LIMIT:-1024m}"
+    mem_limit: "${ADAPTERS_NATIVE_MEM_LIMIT:-3072m}"
     environment:
       - CRUCIBLE_COHORT=native
       - OMNIBUF_REPOS_DIR=/repos
@@ -35,7 +35,7 @@ services:
     container_name: crucible-adapters-jvm-dotnet
     restart: unless-stopped
     cpus: "${ADAPTERS_JVM_DOTNET_CPUS:-1.5}"
-    mem_limit: "${ADAPTERS_JVM_DOTNET_MEM_LIMIT:-2048m}"
+    mem_limit: "${ADAPTERS_JVM_DOTNET_MEM_LIMIT:-3072m}"
     environment:
       - CRUCIBLE_COHORT=jvm-dotnet
       - OMNIBUF_REPOS_DIR=/repos
@@ -60,7 +60,7 @@ services:
     container_name: crucible-adapters-scripting
     restart: unless-stopped
     cpus: "${ADAPTERS_SCRIPTING_CPUS:-1.5}"
-    mem_limit: "${ADAPTERS_SCRIPTING_MEM_LIMIT:-1536m}"
+    mem_limit: "${ADAPTERS_SCRIPTING_MEM_LIMIT:-2560m}"
     environment:
       - CRUCIBLE_COHORT=scripting
       - OMNIBUF_REPOS_DIR=/repos

@@ -9,12 +9,12 @@ mkdir -p "$OUT"
 
 if [ -d "$REPOS/omnibuf-go/omnibufproto/cmd/conformance-go" ]; then
   echo "[native] Building conformance-go..."
-  (cd "$REPOS/omnibuf-go/omnibufproto" && go build -o "$OUT/conformance-go" ./cmd/conformance-go) || echo "[native] WARN: conformance-go build failed"
+  (cd "$REPOS/omnibuf-go/omnibufproto" && go build -buildvcs=false -o "$OUT/conformance-go" ./cmd/conformance-go) || echo "[native] WARN: conformance-go build failed"
 fi
 
 if [ -d "$REPOS/omnibuf-rs/crates/conformance-rs" ]; then
   echo "[native] Building conformance-rs..."
-  (cd "$REPOS/omnibuf-rs" && cargo build --release --bin conformance-rs --target-dir /tmp/rs-target && cp /tmp/rs-target/release/conformance-rs "$OUT/conformance-rs") || echo "[native] WARN: conformance-rs build failed"
+  (rm -rf /tmp/work-rs && cp -a "$REPOS/omnibuf-rs" /tmp/work-rs && cd /tmp/work-rs && cargo build --release --bin conformance-rs --target-dir /tmp/rs-target && cp /tmp/rs-target/release/conformance-rs "$OUT/conformance-rs") || echo "[native] WARN: conformance-rs build failed"
 fi
 
 if [ -d "$REPOS/omnibuf-cpp" ]; then

@@ -11,9 +11,20 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crucible-agent ./c
 FROM debian:bookworm-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-      bash build-essential ca-certificates curl elixir erlang-nox git \
-      nodejs npm php-cli php-dev python3 python3-pip python3-venv ruby ruby-dev wget && \
-    rm -rf /var/lib/apt/lists/*
+      bash build-essential ca-certificates composer curl elixir erlang-nox git \
+      php-cli php-dev python3 python3-pip python3-venv ruby ruby-dev unzip wget && \
+    rm -rf /var/lib/apt/lists/* && \
+    git config --global --add safe.directory '*'
+
+# Node.js 22 + pnpm for omnibuf-es
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
+    apt-get install -y --no-install-recommends nodejs && \
+    rm -rf /var/lib/apt/lists/* && \
+    npm install -g pnpm
+
+# Rust toolchain for maturin (omnibuf-py) and Rustler NIF (omnibuf-elixir)
+ENV PATH="/root/.cargo/bin:${PATH}"
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
 
 COPY --from=agent-builder /out/crucible-agent /usr/local/bin/crucible-agent
 COPY scripts/start-cohort-scripting.sh /usr/local/bin/start-cohort.sh

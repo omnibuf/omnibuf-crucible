@@ -11,8 +11,18 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crucible-agent ./c
 FROM mcr.microsoft.com/dotnet/sdk:8.0-bookworm-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-      bash ca-certificates curl git openjdk-17-jdk-headless unzip wget && \
-    rm -rf /var/lib/apt/lists/*
+      bash ca-certificates curl git maven unzip wget && \
+    rm -rf /var/lib/apt/lists/* && \
+    git config --global --add safe.directory '*'
+
+# Temurin OpenJDK 21 (required by omnibuf-java and omnibuf-kt)
+RUN ARCH="$(dpkg --print-architecture)" && \
+    case "$ARCH" in amd64) JDK_ARCH="x64" ;; arm64) JDK_ARCH="aarch64" ;; *) JDK_ARCH="$ARCH" ;; esac && \
+    mkdir -p /opt/jdk21 && \
+    curl -fsSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/${JDK_ARCH}/jdk/hotspot/normal/eclipse" | \
+      tar -xz --strip-components=1 -C /opt/jdk21
+ENV JAVA_HOME=/opt/jdk21
+ENV PATH="/opt/jdk21/bin:${PATH}"
 
 COPY --from=agent-builder /out/crucible-agent /usr/local/bin/crucible-agent
 COPY scripts/start-cohort-jvm-dotnet.sh /usr/local/bin/start-cohort.sh
