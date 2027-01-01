@@ -14,6 +14,7 @@ services:
       - CRUCIBLE_COHORT=native
       - OMNIBUF_REPOS_DIR=/repos
       - SYNC_INTERVAL=${SYNC_INTERVAL:-30m}
+      - REBUILD_CHECK_SECONDS=${REBUILD_CHECK_SECONDS:-300}
     volumes:
       - ./config:/config:ro
       - ${OMNIBUF_REPOS_DIR:-./repos}:/repos:ro
@@ -39,6 +40,7 @@ services:
     environment:
       - CRUCIBLE_COHORT=jvm-dotnet
       - OMNIBUF_REPOS_DIR=/repos
+      - REBUILD_CHECK_SECONDS=${REBUILD_CHECK_SECONDS:-300}
     volumes:
       - ./config:/config:ro
       - ${OMNIBUF_REPOS_DIR:-./repos}:/repos:ro
@@ -64,6 +66,7 @@ services:
     environment:
       - CRUCIBLE_COHORT=scripting
       - OMNIBUF_REPOS_DIR=/repos
+      - REBUILD_CHECK_SECONDS=${REBUILD_CHECK_SECONDS:-300}
     volumes:
       - ./config:/config:ro
       - ${OMNIBUF_REPOS_DIR:-./repos}:/repos:ro

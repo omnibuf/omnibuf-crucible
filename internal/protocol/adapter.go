@@ -34,6 +34,7 @@ type AdapterStats struct {
 	Cohort      string    `json:"cohort"`
 	Transport   string    `json:"transport"`
 	Healthy     bool      `json:"healthy"`
+	BuildSHA    string    `json:"build_sha,omitempty"`
 	ExecCount   uint64    `json:"exec_count"`
 	CrashCount  uint64    `json:"crash_count"`
 	TimeoutCnt  uint64    `json:"timeout_count"`

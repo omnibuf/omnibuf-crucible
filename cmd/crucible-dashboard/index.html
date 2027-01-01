@@ -233,6 +233,7 @@ function renderStatus(st) {
     { label: "Fleet Exec/s", value: (st.execs_per_sec || 0).toFixed(1), sub: `${fmtNum(st.total_adapter_execs)} adapter calls` },
     { label: "Active Runtimes", value: fmtNum(st.active_runtimes), sub: `${(st.skipped_runtimes || []).length} skipped` },
     { label: "Open Findings", value: fmtNum(st.open_findings), sub: st.open_findings > 0 ? "triage required" : "all consensus clean" },
+    { label: "Resolved Findings", value: fmtNum(st.resolved_findings), sub: "verified fixed" },
     { label: "Frontier Queue", value: fmtNum(st.frontier_pending), sub: `${fmtNum(st.frontier_processed)} replayed` },
     { label: "Matrix Dedupe", value: m.dedupe_saved_pct ? m.dedupe_saved_pct.toFixed(1) + "%" : "n/a", sub: `${fmtNum(m.passed_checks)} pass / ${fmtNum(m.failed_checks)} fail` },
   ];

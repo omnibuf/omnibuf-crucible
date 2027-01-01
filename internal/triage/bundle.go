@@ -18,26 +18,29 @@ import (
 
 // Manifest is written to state/findings/<fingerprint>/manifest.json.
 type Manifest struct {
-	Fingerprint    string                       `json:"fingerprint"`
-	DiscoveredAt   time.Time                    `json:"discovered_at"`
-	Kind           oracle.DisagreementKind      `json:"kind"`
-	Category       string                       `json:"category"`
-	TestName       string                       `json:"test_name"`
-	MessageType    string                       `json:"message_type"`
-	Tier           string                       `json:"tier"`
-	TierID         uint32                       `json:"tier_id"`
-	Detail         string                       `json:"detail"`
-	FirstDiffPath  string                       `json:"first_diff_path,omitempty"`
-	DisagreePair   [2]string                    `json:"disagree_pair,omitempty"`
-	Accepting      []string                     `json:"accepting,omitempty"`
-	Rejecting      []string                     `json:"rejecting,omitempty"`
-	Crashing       []string                     `json:"crashing,omitempty"`
-	OriginalBytes  int                          `json:"original_bytes"`
-	MinimizedBytes int                          `json:"minimized_bytes"`
-	InputHex       string                       `json:"input_hex"`
-	Request        *protocol.ConformanceRequest `json:"request"`
-	JSONDiffs      map[string]string            `json:"json_diffs,omitempty"`
-	RepoSHAs       map[string]string            `json:"repo_shas,omitempty"`
+	Fingerprint      string                       `json:"fingerprint"`
+	DiscoveredAt     time.Time                    `json:"discovered_at"`
+	Kind             oracle.DisagreementKind      `json:"kind"`
+	Category         string                       `json:"category"`
+	TestName         string                       `json:"test_name"`
+	MessageType      string                       `json:"message_type"`
+	Tier             string                       `json:"tier"`
+	TierID           uint32                       `json:"tier_id"`
+	Detail           string                       `json:"detail"`
+	FirstDiffPath    string                       `json:"first_diff_path,omitempty"`
+	DisagreePair     [2]string                    `json:"disagree_pair,omitempty"`
+	Accepting        []string                     `json:"accepting,omitempty"`
+	Rejecting        []string                     `json:"rejecting,omitempty"`
+	Crashing         []string                     `json:"crashing,omitempty"`
+	OriginalBytes    int                          `json:"original_bytes"`
+	MinimizedBytes   int                          `json:"minimized_bytes"`
+	InputHex         string                       `json:"input_hex"`
+	Request          *protocol.ConformanceRequest `json:"request"`
+	JSONDiffs        map[string]string            `json:"json_diffs,omitempty"`
+	RepoSHAs         map[string]string            `json:"repo_shas,omitempty"`
+	ResolvedAt       *time.Time                   `json:"resolved_at,omitempty"`
+	ResolvedReason   string                       `json:"resolved_reason,omitempty"`
+	ResolvedRepoSHAs map[string]string            `json:"resolved_repo_shas,omitempty"`
 }
 
 // MatrixEntry is a per-runtime row in state/findings/<fingerprint>/matrix.json.
@@ -64,41 +67,58 @@ type FindingBundle struct {
 	ReproSH  string        `json:"repro_sh,omitempty"`
 }
 
-// Store persists deduplicated findings under <stateDir>/findings/<fingerprint>/.
+// Bundle is an alias for FindingBundle.
+type Bundle = FindingBundle
+
+// Store persists deduplicated findings under <stateDir>/findings/<fingerprint>/
+// and moves verified-fixed findings to <stateDir>/resolved/<fingerprint>/.
 type Store struct {
+	stateDir    string
 	findingsDir string
+	resolvedDir string
 	reposDir    string
 	notifier    *Notifier
 
-	mu   sync.Mutex
-	seen map[string]bool
+	mu       sync.Mutex
+	seen     map[string]bool
+	resolved map[string]bool
 }
 
 // NewStore initializes a finding store and loads any existing fingerprints on disk
 // so restarts never re-alert on already-triaged issues.
 func NewStore(stateDir, reposDir string, notifier *Notifier) (*Store, error) {
 	fdir := filepath.Join(stateDir, "findings")
+	rdir := filepath.Join(stateDir, "resolved")
 	if err := os.MkdirAll(fdir, 0o755); err != nil {
 		return nil, err
 	}
 	s := &Store{
+		stateDir:    stateDir,
 		findingsDir: fdir,
+		resolvedDir: rdir,
 		reposDir:    reposDir,
 		notifier:    notifier,
 		seen:        make(map[string]bool),
+		resolved:    make(map[string]bool),
 	}
-	entries, err := os.ReadDir(fdir)
-	if err == nil {
+	if entries, err := os.ReadDir(fdir); err == nil {
 		for _, e := range entries {
 			if e.IsDir() {
 				s.seen[e.Name()] = true
 			}
 		}
 	}
+	if entries, err := os.ReadDir(rdir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				s.resolved[e.Name()] = true
+			}
+		}
+	}
 	return s, nil
 }
 
-// Has reports whether fingerprint has already been recorded.
+// Has reports whether fingerprint has already been recorded as an open finding.
 func (s *Store) Has(fingerprint string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -110,6 +130,85 @@ func (s *Store) Count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.seen)
+}
+
+// ResolvedCount returns the number of unique resolved findings.
+func (s *Store) ResolvedCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.resolved)
+}
+
+// ListOpen loads all open finding bundles from disk sorted newest first.
+func (s *Store) ListOpen() ([]*Bundle, error) {
+	s.mu.Lock()
+	fps := make([]string, 0, len(s.seen))
+	for fp := range s.seen {
+		fps = append(fps, fp)
+	}
+	s.mu.Unlock()
+
+	bundles := make([]*Bundle, 0, len(fps))
+	for _, fp := range fps {
+		b, err := LoadFinding(s.stateDir, fp)
+		if err != nil {
+			continue
+		}
+		bundles = append(bundles, b)
+	}
+	sort.Slice(bundles, func(i, j int) bool {
+		if bundles[i].Manifest.DiscoveredAt.Equal(bundles[j].Manifest.DiscoveredAt) {
+			return bundles[i].Manifest.Fingerprint < bundles[j].Manifest.Fingerprint
+		}
+		return bundles[i].Manifest.DiscoveredAt.After(bundles[j].Manifest.DiscoveredAt)
+	})
+	return bundles, nil
+}
+
+// Resolve marks an open finding as resolved, updates its manifest.json with
+// resolution metadata and current repo SHAs, moves its bundle directory from
+// state/findings/<fp>/ to state/resolved/<fp>/, and updates in-memory counters.
+func (s *Store) Resolve(fingerprint string, reason string) error {
+	if fingerprint == "" || strings.ContainsAny(fingerprint, "/\\.") {
+		return fmt.Errorf("invalid fingerprint %q", fingerprint)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	srcDir := filepath.Join(s.findingsDir, fingerprint)
+	manifestPath := filepath.Join(srcDir, "manifest.json")
+	rawM, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return fmt.Errorf("read open finding %s: %w", fingerprint, err)
+	}
+	var m Manifest
+	if err := json.Unmarshal(rawM, &m); err != nil {
+		return fmt.Errorf("parse manifest %s: %w", fingerprint, err)
+	}
+
+	now := time.Now().UTC()
+	m.ResolvedAt = &now
+	m.ResolvedReason = reason
+	m.ResolvedRepoSHAs = CollectRepoSHAs(s.reposDir)
+
+	if err := writeJSONFile(manifestPath, m); err != nil {
+		return fmt.Errorf("update manifest %s: %w", fingerprint, err)
+	}
+	if err := os.MkdirAll(s.resolvedDir, 0o755); err != nil {
+		return fmt.Errorf("mkdir resolved dir: %w", err)
+	}
+	dstDir := filepath.Join(s.resolvedDir, fingerprint)
+	if err := os.RemoveAll(dstDir); err != nil {
+		return fmt.Errorf("prepare resolved dir %s: %w", fingerprint, err)
+	}
+	if err := os.Rename(srcDir, dstDir); err != nil {
+		return fmt.Errorf("move finding %s to resolved: %w", fingerprint, err)
+	}
+
+	delete(s.seen, fingerprint)
+	s.resolved[fingerprint] = true
+	return nil
 }
 
 // Save writes a brand-new finding bundle to disk and fires webhook notifications.
@@ -169,7 +268,7 @@ func (s *Store) Save(cand *oracle.FindingCandidate, minimized []byte) (string, b
 		InputHex:       hexStr,
 		Request:        reqSnapshot,
 		JSONDiffs:      cand.JSONDiffs,
-		RepoSHAs:       collectRepoSHAs(s.reposDir),
+		RepoSHAs:       CollectRepoSHAs(s.reposDir),
 	}
 
 	matrixEntries := buildMatrixEntries(cand.Results)
@@ -197,10 +296,18 @@ func (s *Store) Save(cand *oracle.FindingCandidate, minimized []byte) (string, b
 	return fp, true, nil
 }
 
-// ListFindings loads all persisted finding manifests sorted newest first.
+// ListFindings loads all persisted open finding manifests sorted newest first.
 func ListFindings(stateDir string) ([]Manifest, error) {
-	fdir := filepath.Join(stateDir, "findings")
-	entries, err := os.ReadDir(fdir)
+	return listManifestsInDir(filepath.Join(stateDir, "findings"))
+}
+
+// ListResolved loads all resolved finding manifests sorted newest first.
+func ListResolved(stateDir string) ([]Manifest, error) {
+	return listManifestsInDir(filepath.Join(stateDir, "resolved"))
+}
+
+func listManifestsInDir(dir string) ([]Manifest, error) {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []Manifest{}, nil
@@ -212,7 +319,7 @@ func ListFindings(stateDir string) ([]Manifest, error) {
 		if !e.IsDir() {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(fdir, e.Name(), "manifest.json"))
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name(), "manifest.json"))
 		if err != nil {
 			continue
 		}
@@ -321,7 +428,9 @@ func writeJSONFile(path string, v any) error {
 	return os.WriteFile(path, raw, 0o644)
 }
 
-func collectRepoSHAs(reposDir string) map[string]string {
+// CollectRepoSHAs returns a map of omnibuf-* repository directory names to their
+// current short git HEAD SHA under reposDir.
+func CollectRepoSHAs(reposDir string) map[string]string {
 	if reposDir == "" {
 		return nil
 	}

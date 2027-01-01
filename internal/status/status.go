@@ -67,6 +67,7 @@ type FleetStatus struct {
 	FrontierProcessed uint64                  `json:"frontier_processed"`
 	FrontierPending   int                     `json:"frontier_pending"`
 	OpenFindings      int                     `json:"open_findings"`
+	ResolvedFindings  int                     `json:"resolved_findings"`
 	ActiveRuntimes    int                     `json:"active_runtimes"`
 	SkippedRuntimes   []string                `json:"skipped_runtimes,omitempty"`
 	Runtimes          []protocol.AdapterStats `json:"runtimes"`

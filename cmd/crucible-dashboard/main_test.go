@@ -17,9 +17,10 @@ import (
 func TestDashboardEndpoints(t *testing.T) {
 	stateDir := t.TempDir()
 	if err := status.WriteAtomic(filepath.Join(stateDir, "status.json"), status.FleetStatus{
-		Mode:           "daemon",
-		ActiveRuntimes: 3,
-		OpenFindings:   1,
+		Mode:             "daemon",
+		ActiveRuntimes:   3,
+		OpenFindings:     1,
+		ResolvedFindings: 2,
 	}); err != nil {
 		t.Fatalf("write status: %v", err)
 	}
@@ -59,7 +60,7 @@ func TestDashboardEndpoints(t *testing.T) {
 	var st status.FleetStatus
 	_ = json.NewDecoder(resp.Body).Decode(&st)
 	_ = resp.Body.Close()
-	if st.ActiveRuntimes != 3 || st.OpenFindings != 1 {
+	if st.ActiveRuntimes != 3 || st.OpenFindings != 1 || st.ResolvedFindings != 2 {
 		t.Fatalf("unexpected /api/status: %+v", st)
 	}
 

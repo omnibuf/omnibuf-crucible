@@ -68,11 +68,13 @@ func newHandler(stateDir string) http.Handler {
 				r0Ptr = &r0
 			}
 			findings, _ := triage.ListFindings(stateDir)
+			resolved, _ := triage.ListResolved(stateDir)
 			writeJSON(w, http.StatusOK, status.FleetStatus{
-				UpdatedAt:    time.Now().UTC(),
-				Mode:         "initializing",
-				OpenFindings: len(findings),
-				Ring0:        r0Ptr,
+				UpdatedAt:        time.Now().UTC(),
+				Mode:             "initializing",
+				OpenFindings:     len(findings),
+				ResolvedFindings: len(resolved),
+				Ring0:            r0Ptr,
 			})
 			return
 		}

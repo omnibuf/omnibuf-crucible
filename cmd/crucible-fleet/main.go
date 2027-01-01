@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -45,6 +46,8 @@ type fleetRunner struct {
 	skipped      []string
 	seeds        []corpus.Seed
 	stateDir     string
+	reposDir     string
+	lastRepoSHAs map[string]string
 	store        *triage.Store
 	concurrency  int
 	dict         *mutator.Dictionary
@@ -68,6 +71,7 @@ func main() {
 	concurrency := flag.Int("concurrency", 6, "max concurrent adapter requests per case")
 	sweepInterval := flag.Duration("sweep-interval", 15*time.Minute, "rotating adversarial cohort sweep interval")
 	matrixInterval := flag.Duration("matrix-interval", 1*time.Hour, "N x N cross-encoder interop matrix interval")
+	reverifyInterval := flag.Duration("reverify-interval", 10*time.Minute, "open finding re-verification interval")
 	statusInterval := flag.Duration("status-interval", 15*time.Second, "live status.json update interval")
 	matrixSeeds := flag.Int("matrix-seeds", 80, "max valid seed inputs per N x N matrix cycle")
 	fuzzBurst := flag.Int("fuzz-burst", 60, "inline differential fuzz mutations per cycle when running standalone/--once")
@@ -144,16 +148,18 @@ func main() {
 	}
 
 	runner := &fleetRunner{
-		adapters:    adapters,
-		byName:      byName,
-		skipped:     skipped,
-		seeds:       seeds,
-		stateDir:    *stateDir,
-		store:       store,
-		concurrency: max(*concurrency, 1),
-		dict:        mutator.LoadDictionary(*dictPath),
-		startedAt:   time.Now().UTC(),
-		mode:        mode,
+		adapters:     adapters,
+		byName:       byName,
+		skipped:      skipped,
+		seeds:        seeds,
+		stateDir:     *stateDir,
+		reposDir:     *reposDir,
+		lastRepoSHAs: triage.CollectRepoSHAs(*reposDir),
+		store:        store,
+		concurrency:  max(*concurrency, 1),
+		dict:         mutator.LoadDictionary(*dictPath),
+		startedAt:    time.Now().UTC(),
+		mode:         mode,
 	}
 
 	log.Printf("crucible-fleet started (mode=%s, active=%d %v, skipped=%d, seeds=%d)",
@@ -181,9 +187,12 @@ func main() {
 		if ctx.Err() == nil {
 			runner.runMatrixCycle(ctx, min(*matrixSeeds, 25))
 		}
+		if ctx.Err() == nil {
+			runner.reverifyOpenFindings(ctx)
+		}
 		runner.writeStatus()
-		log.Printf("crucible-fleet --once completed (cases=%d, adapter_execs=%d, open_findings=%d)",
-			runner.totalCases.Load(), runner.adapterExecs.Load(), runner.store.Count())
+		log.Printf("crucible-fleet --once completed (cases=%d, adapter_execs=%d, open_findings=%d, resolved_findings=%d)",
+			runner.totalCases.Load(), runner.adapterExecs.Load(), runner.store.Count(), runner.store.ResolvedCount())
 		return
 	}
 
@@ -191,16 +200,21 @@ func main() {
 	cohorts := uniqueCohorts(adapters)
 	cohortIdx := 0
 
-	// Initial startup sweep + status publish
+	// Initial startup sweep + open finding re-verification + status publish
 	runner.runAdversarialSweep(ctx, "")
+	runner.reverifyOpenFindings(ctx)
 	runner.writeStatus()
 
 	sweepTicker := time.NewTicker(*sweepInterval)
 	matrixTicker := time.NewTicker(*matrixInterval)
+	reverifyTicker := time.NewTicker(*reverifyInterval)
+	shaTicker := time.NewTicker(1 * time.Minute)
 	statusTicker := time.NewTicker(*statusInterval)
 	frontierTicker := time.NewTicker(2 * time.Second)
 	defer sweepTicker.Stop()
 	defer matrixTicker.Stop()
+	defer reverifyTicker.Stop()
+	defer shaTicker.Stop()
 	defer statusTicker.Stop()
 	defer frontierTicker.Stop()
 
@@ -225,14 +239,29 @@ func main() {
 		case <-matrixTicker.C:
 			runner.runMatrixCycle(ctx, *matrixSeeds)
 			runner.writeStatus()
+		case <-reverifyTicker.C:
+			if runner.reverifyOpenFindings(ctx) > 0 {
+				runner.writeStatus()
+			}
+		case <-shaTicker.C:
+			if runner.reposDir != "" {
+				curSHAs := triage.CollectRepoSHAs(runner.reposDir)
+				if repoSHAsChanged(runner.lastRepoSHAs, curSHAs) {
+					log.Printf("crucible-fleet: detected repository SHA change under %s; re-verifying open findings", runner.reposDir)
+					runner.lastRepoSHAs = curSHAs
+					if runner.reverifyOpenFindings(ctx) > 0 {
+						runner.writeStatus()
+					}
+				}
+			}
 		case <-statusTicker.C:
 			runner.writeStatus()
 		}
 	}
 
 	runner.writeStatus()
-	log.Printf("crucible-fleet exited cleanly (cases=%d, open_findings=%d)",
-		runner.totalCases.Load(), runner.store.Count())
+	log.Printf("crucible-fleet exited cleanly (cases=%d, open_findings=%d, resolved_findings=%d)",
+		runner.totalCases.Load(), runner.store.Count(), runner.store.ResolvedCount())
 }
 
 func (f *fleetRunner) drainFrontier(ctx context.Context, batchLimit int) int {
@@ -602,6 +631,7 @@ func (f *fleetRunner) writeStatus() {
 		FrontierProcessed: f.frontierProc.Load(),
 		FrontierPending:   pendingCount,
 		OpenFindings:      f.store.Count(),
+		ResolvedFindings:  f.store.ResolvedCount(),
 		ActiveRuntimes:    len(stats),
 		SkippedRuntimes:   f.skipped,
 		Runtimes:          stats,
@@ -672,6 +702,130 @@ func warmupAdapters(adapters []protocol.Adapter, skipped []string) ([]protocol.A
 	}
 	sort.Strings(skipped)
 	return healthy, skipped
+}
+
+func (f *fleetRunner) reverifyOpenFindings(ctx context.Context) int {
+	bundles, err := f.store.ListOpen()
+	if err != nil {
+		log.Printf("crucible-fleet: list open findings error: %v", err)
+		return 0
+	}
+	if len(bundles) == 0 {
+		return 0
+	}
+
+	resolvedNow := 0
+	for _, b := range bundles {
+		if ctx.Err() != nil {
+			break
+		}
+		if b == nil || b.Manifest.Request == nil {
+			continue
+		}
+		req := *b.Manifest.Request
+		if len(req.OmniBufPayload) == 0 && b.Manifest.InputHex != "" {
+			if decoded, decErr := hex.DecodeString(b.Manifest.InputHex); decErr == nil {
+				req.OmniBufPayload = decoded
+			}
+		}
+
+		required := requiredRuntimesForResolution(b)
+		if len(required) == 0 {
+			continue
+		}
+
+		tier := protocol.TestTier(req.Tier)
+		results := f.fanOut(ctx, f.adapters, &req, tier)
+		if len(results) == 0 {
+			continue
+		}
+
+		participated := make(map[string]bool, len(results))
+		for _, r := range results {
+			if r == nil || r.Crashed || r.TimedOut || r.Response == nil || r.Response.Skipped != "" {
+				continue
+			}
+			participated[r.Runtime] = true
+		}
+
+		allPresent := true
+		for _, name := range required {
+			if !participated[name] {
+				allPresent = false
+				break
+			}
+		}
+		if !allPresent {
+			continue
+		}
+
+		if cand := oracle.CompareTier(&req, b.Manifest.Category, results); cand == nil {
+			if err := f.store.Resolve(b.Manifest.Fingerprint, "verified fixed across live fleet"); err != nil {
+				log.Printf("crucible-fleet: resolve finding %s error: %v", b.Manifest.Fingerprint, err)
+				continue
+			}
+			resolvedNow++
+			log.Printf("crucible-fleet: RESOLVED FINDING %s [%s] %s (verified fixed across %d active runtimes)",
+				b.Manifest.Fingerprint, b.Manifest.Kind, b.Manifest.Tier, len(participated))
+		}
+	}
+	return resolvedNow
+}
+
+func requiredRuntimesForResolution(b *triage.Bundle) []string {
+	set := make(map[string]bool)
+	m := b.Manifest
+	for _, n := range m.DisagreePair {
+		if n != "" {
+			set[n] = true
+		}
+	}
+	for _, n := range m.Crashing {
+		if n != "" {
+			set[n] = true
+		}
+	}
+	for _, n := range m.Accepting {
+		if n != "" {
+			set[n] = true
+		}
+	}
+	for _, n := range m.Rejecting {
+		if n != "" {
+			set[n] = true
+		}
+	}
+	for n := range m.JSONDiffs {
+		if n != "" {
+			set[n] = true
+		}
+	}
+	for _, e := range b.Matrix {
+		if e.Runtime == "" {
+			continue
+		}
+		if e.Status == "crash" || e.Status == "timeout" || e.Status == "runtime_error" || e.Status == "error" {
+			set[e.Runtime] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for n := range set {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func repoSHAsChanged(prev, cur map[string]string) bool {
+	if len(prev) != len(cur) {
+		return true
+	}
+	for k, v := range cur {
+		if prev[k] != v {
+			return true
+		}
+	}
+	return false
 }
 
 func uniqueCohorts(adapters []protocol.Adapter) []string {
