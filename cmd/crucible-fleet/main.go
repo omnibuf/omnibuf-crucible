@@ -200,8 +200,9 @@ func main() {
 	cohorts := uniqueCohorts(adapters)
 	cohortIdx := 0
 
-	// Initial startup sweep + open finding re-verification + status publish
+	// Initial startup sweep + N x N matrix + open finding re-verification + status publish
 	runner.runAdversarialSweep(ctx, "")
+	runner.runMatrixCycle(ctx, *matrixSeeds)
 	runner.reverifyOpenFindings(ctx)
 	runner.writeStatus()
 
