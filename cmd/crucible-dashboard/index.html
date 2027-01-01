@@ -303,6 +303,57 @@
     word-break: break-all;
     max-height: 180px;
   }
+  .diff-box {
+    background: #0a0d12;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 0;
+    font-family: var(--mono);
+    font-size: 12px;
+    overflow-x: auto;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .diff-tbl {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .diff-tbl td {
+    border: none;
+    padding: 2px 10px;
+    line-height: 1.45;
+    white-space: pre;
+    vertical-align: top;
+  }
+  .diff-tbl tr:hover td { filter: brightness(1.15); }
+  .diff-rt {
+    color: var(--muted);
+    width: 1%;
+    padding-right: 14px;
+    border-left: 3px solid transparent;
+    user-select: none;
+  }
+  .diff-g0 td { background: rgba(34, 197, 94, 0.06); }
+  .diff-g0 .diff-rt { border-left-color: #22c55e; }
+  .diff-g0 .diff-val { color: #86efac; }
+  .diff-g1 td { background: rgba(239, 68, 68, 0.14); }
+  .diff-g1 .diff-rt { border-left-color: #ef4444; color: #fca5a5; font-weight: 600; }
+  .diff-g1 .diff-val { color: #fca5a5; }
+  .diff-g2 td { background: rgba(245, 158, 11, 0.14); }
+  .diff-g2 .diff-rt { border-left-color: #f59e0b; color: #fcd34d; font-weight: 600; }
+  .diff-g2 .diff-val { color: #fcd34d; }
+  .diff-g3 td { background: rgba(56, 189, 248, 0.14); }
+  .diff-g3 .diff-rt { border-left-color: #38bdf8; color: #7dd3fc; font-weight: 600; }
+  .diff-g3 .diff-val { color: #7dd3fc; }
+  .diff-g4 td { background: rgba(192, 132, 252, 0.14); }
+  .diff-g4 .diff-rt { border-left-color: #c084fc; color: #d8b4fe; font-weight: 600; }
+  .diff-g4 .diff-val { color: #d8b4fe; }
+  .diff-g5 td { background: rgba(244, 114, 182, 0.14); }
+  .diff-g5 .diff-rt { border-left-color: #f472b6; color: #f9a8d4; font-weight: 600; }
+  .diff-g5 .diff-val { color: #f9a8d4; }
   .empty { color: var(--muted); padding: 18px 0; text-align: center; }
 </style>
 </head>
@@ -540,6 +591,26 @@ function renderMatrix(m) {
   container.innerHTML = html;
 }
 
+function renderJsonDiffs(diffs, diffPath) {
+  const entries = Object.entries(diffs || {}).sort((a, b) => a[0].localeCompare(b[0]));
+  if (entries.length === 0) return "";
+  const counts = new Map();
+  for (const [, val] of entries) {
+    const k = String(val);
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const orderedGroups = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const groupIndex = new Map();
+  orderedGroups.forEach(([val], idx) => groupIndex.set(val, idx));
+  const summary = orderedGroups.map(([, n]) => n).join(" vs ");
+  const rows = entries.map(([rt, val]) => {
+    const g = groupIndex.get(String(val)) % 6;
+    return `<tr class="diff-g${g}"><td class="diff-rt">${esc(rt)}</td><td class="diff-val">${esc(val)}</td></tr>`;
+  }).join("");
+  return `<div class="meta" style="margin:10px 0 4px">JSON Diffs (${esc(diffPath || "$")}) | ${orderedGroups.length} distinct outputs (${esc(summary)})</div>` +
+    `<div class="diff-box"><table class="diff-tbl"><tbody>${rows}</tbody></table></div>`;
+}
+
 function renderFindingDrawerContent(fp) {
   const cached = findingCache.get(fp);
   if (!cached) {
@@ -550,11 +621,7 @@ function renderFindingDrawerContent(fp) {
   }
   const b = cached.bundle;
   const m = b.manifest || {};
-  let jsonBlock = "";
-  if (m.json_diffs && Object.keys(m.json_diffs).length > 0) {
-    jsonBlock = `<div class="meta" style="margin:10px 0 4px">JSON Diffs (${esc(m.first_diff_path || "$")})</div>` +
-      `<div class="detail-box">${esc(JSON.stringify(m.json_diffs, null, 2))}</div>`;
-  }
+  const jsonBlock = renderJsonDiffs(m.json_diffs, m.first_diff_path);
   const matrixRows = (b.matrix || []).map(r => `
     <tr>
       <td class="mono">${esc(r.runtime)}</td>
