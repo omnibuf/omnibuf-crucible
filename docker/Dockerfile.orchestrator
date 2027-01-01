@@ -23,4 +23,4 @@ COPY dict /app/dict
 COPY config /config
 
 WORKDIR /app
-ENTRYPOINT ["/usr/local/bin/crucible-fleet"]
+CMD ["/usr/local/bin/crucible-fleet"]
