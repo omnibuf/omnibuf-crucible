@@ -96,8 +96,6 @@
     color: var(--muted);
     margin: 24px 0 10px;
   }
-  .grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; }
-  @media (max-width: 1024px) { .grid-2 { grid-template-columns: 1fr; } }
   .card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -265,17 +263,45 @@
   .legend-item .matrix-sq { width: 12px; height: 12px; }
 
   .finding-row { cursor: pointer; }
+  .finding-row.expanded td { background: var(--surface-alt); border-bottom-color: transparent; }
+  .row-caret {
+    display: inline-block;
+    width: 14px;
+    color: var(--accent);
+    transition: transform 0.15s ease;
+    font-size: 11px;
+  }
+  .finding-row.expanded .row-caret { transform: rotate(90deg); }
+  .finding-expand-row:hover td { background: transparent; }
+  .finding-expand-row td {
+    padding: 0;
+    background: #0d1118;
+    border-bottom: 1px solid var(--border);
+  }
+  .finding-drawer {
+    max-height: 360px;
+    overflow-y: auto;
+    padding: 14px 16px;
+    border-top: 1px solid var(--border);
+  }
+  .finding-drawer-grid {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 960px) { .finding-drawer-grid { grid-template-columns: 1fr; } }
   .detail-box {
     background: #0a0d12;
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 12px;
+    padding: 10px 12px;
     font-family: var(--mono);
     font-size: 12px;
     overflow-x: auto;
     white-space: pre-wrap;
     word-break: break-all;
-    max-height: 260px;
+    max-height: 180px;
   }
   .empty { color: var(--muted); padding: 18px 0; text-align: center; }
 </style>
@@ -292,31 +318,24 @@
 <main>
   <section class="kpis" id="kpi-strip"></section>
 
-  <!-- 1. Unique Findings right under KPI stats -->
+  <!-- 1. Full-width Unique Findings with inline expandable drawers -->
   <h2 style="margin-top:4px">Unique Findings</h2>
-  <div class="grid-2">
-    <div class="card">
-      <div style="overflow-x:auto">
-        <table>
-          <thead>
-            <tr>
-              <th>Fingerprint</th>
-              <th>Kind</th>
-              <th>Tier</th>
-              <th>Size</th>
-              <th>Summary</th>
-            </tr>
-          </thead>
-          <tbody id="findings-body">
-            <tr><td colspan="5" class="empty">Zero disagreements recorded.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card" id="finding-inspector">
-      <h2 style="margin-top:0">Finding Inspector</h2>
-      <div class="empty">Select a finding to inspect hex bytes, runtime matrix, and JSON diffs.</div>
+  <div class="card">
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Fingerprint</th>
+            <th>Kind</th>
+            <th>Tier</th>
+            <th>Size</th>
+            <th>Summary</th>
+          </tr>
+        </thead>
+        <tbody id="findings-body">
+          <tr><td colspan="5" class="empty">Zero disagreements recorded.</td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
 
@@ -374,7 +393,10 @@
 </main>
 
 <script>
-let selectedFP = null;
+const expandedFPs = new Set();
+const findingCache = new Map();
+let lastFindingsList = [];
+let lastFindingsRenderSig = "";
 let prevRing0Execs = null;
 let prevFleetExecs = null;
 let prevSampleTs = null;
@@ -518,62 +540,119 @@ function renderMatrix(m) {
   container.innerHTML = html;
 }
 
-function renderFindings(data) {
+function renderFindingDrawerContent(fp) {
+  const cached = findingCache.get(fp);
+  if (!cached) {
+    return `<div class="empty">Loading ${esc(fp)}...</div>`;
+  }
+  if (cached.error) {
+    return `<div class="empty">Failed to load finding: ${esc(cached.error)}</div>`;
+  }
+  const b = cached.bundle;
+  const m = b.manifest || {};
+  let jsonBlock = "";
+  if (m.json_diffs && Object.keys(m.json_diffs).length > 0) {
+    jsonBlock = `<div class="meta" style="margin:10px 0 4px">JSON Diffs (${esc(m.first_diff_path || "$")})</div>` +
+      `<div class="detail-box">${esc(JSON.stringify(m.json_diffs, null, 2))}</div>`;
+  }
+  const matrixRows = (b.matrix || []).map(r => `
+    <tr>
+      <td class="mono">${esc(r.runtime)}</td>
+      <td><span class="badge ${r.status === 'accept' ? 'b-ok' : r.status === 'skip' ? 'b-info' : 'b-bad'}">${esc(r.status)}</span></td>
+      <td class="mono">${esc(r.parse_error || r.runtime_error || r.serialize_error || r.signal || r.skipped || "ok")}</td>
+    </tr>
+  `).join("");
+
+  return `
+    <div class="finding-drawer-grid">
+      <div>
+        <div class="meta">${esc(m.kind)} | ${esc(m.tier)} | ${esc(m.message_type)} | ${m.original_bytes}B -> ${m.minimized_bytes}B</div>
+        <p style="margin:6px 0 10px">${esc(m.detail)}</p>
+        <div class="meta" style="margin:8px 0 4px">Minimized Wire Hex (${m.minimized_bytes} bytes)</div>
+        <div class="detail-box">${esc(m.input_hex || "(empty)")}</div>
+        ${jsonBlock}
+      </div>
+      <div>
+        <div class="meta" style="margin:0 0 6px">Per-Runtime Matrix (${(b.matrix || []).length} runtimes)</div>
+        <table>
+          <thead><tr><th>Runtime</th><th>Status</th><th>Detail</th></tr></thead>
+          <tbody>${matrixRows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderFindings(data, force) {
   const list = data.findings || [];
+  lastFindingsList = list;
+  const present = new Set(list.map(f => f.fingerprint));
+  for (const fp of Array.from(expandedFPs)) {
+    if (!present.has(fp)) {
+      expandedFPs.delete(fp);
+      findingCache.delete(fp);
+    }
+  }
+  const sig = list.map(f => `${f.fingerprint}:${f.minimized_bytes}:${expandedFPs.has(f.fingerprint) ? 1 : 0}:${findingCache.has(f.fingerprint) ? 1 : 0}`).join("|");
+  if (!force && sig === lastFindingsRenderSig) {
+    return;
+  }
+  lastFindingsRenderSig = sig;
+
   const tbody = document.getElementById("findings-body");
   if (list.length === 0) {
     tbody.innerHTML = `<tr><td colspan="5" class="empty">Zero open disagreements across all active runtimes.</td></tr>`;
     return;
   }
-  tbody.innerHTML = list.map(f => `
-    <tr class="finding-row" onclick="loadFinding('${esc(f.fingerprint)}')">
-      <td class="mono"><span class="badge b-bad">${esc(f.fingerprint)}</span></td>
-      <td class="mono">${esc(f.kind)}</td>
-      <td class="mono">${esc(f.tier)}</td>
-      <td class="mono">${fmtNum(f.minimized_bytes)}B</td>
-      <td>${esc(f.detail)}</td>
-    </tr>
-  `).join("");
-  if (selectedFP && !list.some(f => f.fingerprint === selectedFP)) {
-    selectedFP = null;
-  }
+  tbody.innerHTML = list.map(f => {
+    const isOpen = expandedFPs.has(f.fingerprint);
+    let rows = `
+      <tr class="finding-row${isOpen ? " expanded" : ""}" onclick="toggleFinding('${esc(f.fingerprint)}')">
+        <td class="mono"><span class="row-caret">&#9656;</span> <span class="badge b-bad">${esc(f.fingerprint)}</span></td>
+        <td class="mono">${esc(f.kind)}</td>
+        <td class="mono">${esc(f.tier)}</td>
+        <td class="mono">${fmtNum(f.minimized_bytes)}B</td>
+        <td>${esc(f.detail)}</td>
+      </tr>
+    `;
+    if (isOpen) {
+      rows += `
+        <tr class="finding-expand-row">
+          <td colspan="5">
+            <div class="finding-drawer" id="drawer-${esc(f.fingerprint)}">
+              ${renderFindingDrawerContent(f.fingerprint)}
+            </div>
+          </td>
+        </tr>
+      `;
+    }
+    return rows;
+  }).join("");
 }
 
-async function loadFinding(fp) {
-  selectedFP = fp;
-  const box = document.getElementById("finding-inspector");
-  box.innerHTML = `<div class="empty">Loading ${esc(fp)}...</div>`;
-  try {
-    const b = await fetchJSON("/api/findings/" + encodeURIComponent(fp));
-    const m = b.manifest || {};
-    let jsonBlock = "";
-    if (m.json_diffs && Object.keys(m.json_diffs).length > 0) {
-      jsonBlock = `<div class="meta" style="margin:10px 0 4px">JSON Diffs (${esc(m.first_diff_path || "$")})</div>` +
-        `<div class="detail-box">${esc(JSON.stringify(m.json_diffs, null, 2))}</div>`;
+async function toggleFinding(fp) {
+  if (expandedFPs.has(fp)) {
+    expandedFPs.delete(fp);
+    renderFindings({ findings: lastFindingsList }, true);
+    return;
+  }
+  expandedFPs.add(fp);
+  renderFindings({ findings: lastFindingsList }, true);
+  if (!findingCache.has(fp)) {
+    try {
+      const b = await fetchJSON("/api/findings/" + encodeURIComponent(fp));
+      findingCache.set(fp, { bundle: b });
+    } catch (e) {
+      findingCache.set(fp, { error: e.message });
     }
-    const matrixRows = (b.matrix || []).map(r => `
-      <tr>
-        <td class="mono">${esc(r.runtime)}</td>
-        <td><span class="badge ${r.status === 'accept' ? 'b-ok' : r.status === 'skip' ? 'b-info' : 'b-bad'}">${esc(r.status)}</span></td>
-        <td class="mono">${esc(r.parse_error || r.runtime_error || r.serialize_error || r.signal || r.skipped || "ok")}</td>
-      </tr>
-    `).join("");
-
-    box.innerHTML = `
-      <h2 style="margin-top:0">Finding ${esc(m.fingerprint)}</h2>
-      <div class="meta">${esc(m.kind)} | ${esc(m.tier)} | ${esc(m.message_type)} | ${m.original_bytes}B -> ${m.minimized_bytes}B</div>
-      <p>${esc(m.detail)}</p>
-      <div class="meta" style="margin:8px 0 4px">Minimized Wire Hex (${m.minimized_bytes} bytes)</div>
-      <div class="detail-box">${esc(m.input_hex || "(empty)")}</div>
-      ${jsonBlock}
-      <div class="meta" style="margin:12px 0 4px">Per-Runtime Matrix</div>
-      <table>
-        <thead><tr><th>Runtime</th><th>Status</th><th>Detail</th></tr></thead>
-        <tbody>${matrixRows}</tbody>
-      </table>
-    `;
-  } catch (e) {
-    box.innerHTML = `<div class="empty">Failed to load finding: ${esc(e.message)}</div>`;
+    if (expandedFPs.has(fp)) {
+      const drawer = document.getElementById("drawer-" + fp);
+      if (drawer) {
+        drawer.innerHTML = renderFindingDrawerContent(fp);
+      } else {
+        renderFindings({ findings: lastFindingsList }, true);
+      }
+    }
   }
 }
 
