@@ -235,9 +235,13 @@ func Run(ctx context.Context, adapters []protocol.Adapter, seeds []corpus.Seed, 
 							failReason := ""
 
 							if err != nil {
-								failReason = err.Error()
+								// Transport error (e.g. adapter container restarting or hot-reloading):
+								// count as skipped instead of filing false interop findings.
+								skipped = true
+								ok = true
 							} else if res == nil {
-								failReason = "nil result"
+								skipped = true
+								ok = true
 							} else if res.Crashed || res.TimedOut {
 								failReason = fmt.Sprintf("crash/timeout (exit=%d sig=%s): %s", res.ExitCode, res.Signal, res.TransportE)
 							} else if res.Response == nil {

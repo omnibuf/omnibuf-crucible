@@ -32,6 +32,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
     padding: 16px 24px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
@@ -70,12 +72,13 @@
     border: 1px solid rgba(34, 197, 94, 0.35);
   }
   .meta { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .explain { color: var(--muted); font-size: 13px; margin: 4px 0 12px; }
   main { max-width: 1440px; margin: 0 auto; padding: 20px 24px 48px; }
   .kpis {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
     gap: 12px;
-    margin-bottom: 24px;
+    margin-bottom: 22px;
   }
   .kpi {
     background: var(--surface);
@@ -87,11 +90,11 @@
   .kpi .value { font-size: 24px; font-weight: 700; font-family: var(--mono); margin-top: 4px; }
   .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; font-family: var(--mono); }
   h2 {
-    font-size: 14px;
+    font-size: 13px;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--muted);
-    margin: 24px 0 12px;
+    margin: 24px 0 10px;
   }
   .grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; }
   @media (max-width: 1024px) { .grid-2 { grid-template-columns: 1fr; } }
@@ -102,6 +105,7 @@
     padding: 16px;
     overflow: hidden;
   }
+  .section-gap { margin-top: 18px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
   th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
@@ -119,18 +123,147 @@
   .b-warn { background: rgba(245,158,11,0.18); color: var(--warn); }
   .b-info { background: rgba(56,189,248,0.16); color: var(--accent); }
   .mono { font-family: var(--mono); }
-  .matrix-wrap { overflow-x: auto; }
-  .matrix-tbl th, .matrix-tbl td {
-    text-align: center;
-    padding: 5px 6px;
+
+  /* Collapsible Runtime Fleet Health */
+  details.fleet-details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  details.fleet-details > summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  details.fleet-details > summary::-webkit-details-marker { display: none; }
+  .fleet-summary-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .fleet-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .caret {
+    display: inline-block;
+    transition: transform 0.15s ease;
+    color: var(--accent);
+    font-size: 12px;
+  }
+  details.fleet-details[open] .caret { transform: rotate(90deg); }
+  .pill-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .rt-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
     font-family: var(--mono);
     font-size: 11px;
-    border: 1px solid var(--border);
+    color: var(--text);
   }
-  .cell-ok { background: rgba(34,197,94,0.16); color: var(--ok); }
-  .cell-bad { background: rgba(239,68,68,0.24); color: #fca5a5; font-weight: 700; }
-  .cell-skip { background: rgba(139,155,180,0.08); color: var(--muted); }
-  .cell-self { background: #0f141d; color: #3b475c; }
+  .rt-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .rt-dot.ok { background: var(--ok); }
+  .rt-dot.bad { background: var(--bad); }
+  .fleet-table-wrap {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  /* Compact Square N x N Matrix */
+  .matrix-wrap { overflow-x: auto; }
+  .matrix-tbl {
+    width: auto;
+    border-collapse: separate;
+    border-spacing: 3px;
+  }
+  .matrix-tbl th {
+    border: none;
+    padding: 2px 4px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .matrix-tbl thead th.col-hdr {
+    height: 82px;
+    vertical-align: bottom;
+    padding: 0 2px 4px;
+  }
+  .matrix-tbl thead th.col-hdr > span {
+    display: inline-block;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    line-height: 1;
+  }
+  .matrix-tbl tbody th.row-hdr {
+    text-align: right;
+    padding-right: 8px;
+  }
+  .matrix-tbl td {
+    border: none;
+    padding: 0;
+    width: 18px;
+    height: 18px;
+    text-align: center;
+  }
+  .matrix-sq {
+    display: block;
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    cursor: default;
+    transition: transform 0.1s ease, filter 0.1s ease;
+  }
+  .matrix-sq:hover {
+    transform: scale(1.22);
+    filter: brightness(1.25);
+  }
+  .sq-ok-high { background: #16a34a; }
+  .sq-ok-low { background: #15803d; opacity: 0.78; }
+  .sq-bad { background: #ef4444; box-shadow: 0 0 6px rgba(239,68,68,0.65); }
+  .sq-skip { background: #1e2636; }
+  .sq-self { background: #0f141d; border: 1px solid #1d2638; }
+  .matrix-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin-top: 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-item .matrix-sq { width: 12px; height: 12px; }
+
   .finding-row { cursor: pointer; }
   .detail-box {
     background: #0a0d12;
@@ -159,39 +292,8 @@
 <main>
   <section class="kpis" id="kpi-strip"></section>
 
-  <div class="grid-2">
-    <div class="card">
-      <h2 style="margin-top:0">Runtime Fleet Health</h2>
-      <div style="overflow-x:auto">
-        <table>
-          <thead>
-            <tr>
-              <th>Runtime</th>
-              <th>Cohort</th>
-              <th>Status</th>
-              <th>Execs</th>
-              <th>Avg Latency</th>
-              <th>Crashes</th>
-              <th>Timeouts</th>
-            </tr>
-          </thead>
-          <tbody id="runtimes-body">
-            <tr><td colspan="7" class="empty">Waiting for fleet telemetry...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2 style="margin-top:0">N x N Cross-Encoder Matrix</h2>
-      <div id="matrix-meta" class="meta" style="margin-bottom:10px">No matrix run yet</div>
-      <div class="matrix-wrap" id="matrix-container">
-        <div class="empty">Waiting for first cross-encoder cycle...</div>
-      </div>
-    </div>
-  </div>
-
-  <h2>Unique Findings</h2>
+  <!-- 1. Unique Findings right under KPI stats -->
+  <h2 style="margin-top:4px">Unique Findings</h2>
   <div class="grid-2">
     <div class="card">
       <div style="overflow-x:auto">
@@ -215,6 +317,58 @@
     <div class="card" id="finding-inspector">
       <h2 style="margin-top:0">Finding Inspector</h2>
       <div class="empty">Select a finding to inspect hex bytes, runtime matrix, and JSON diffs.</div>
+    </div>
+  </div>
+
+  <!-- 2. Compact, expandable Runtime Fleet Health -->
+  <div class="section-gap">
+    <details class="fleet-details" id="fleet-details">
+      <summary>
+        <div class="fleet-summary-head">
+          <span class="fleet-title"><span class="caret">&#9656;</span> Runtime Fleet Health</span>
+          <span class="meta" id="fleet-summary-meta">Click to expand details</span>
+        </div>
+        <div class="pill-strip" id="fleet-pills">
+          <span class="meta">Waiting for fleet telemetry...</span>
+        </div>
+      </summary>
+      <div class="fleet-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Runtime</th>
+              <th>Cohort</th>
+              <th>Status</th>
+              <th>Execs</th>
+              <th>Avg Latency</th>
+              <th>Crashes</th>
+              <th>Timeouts</th>
+            </tr>
+          </thead>
+          <tbody id="runtimes-body">
+            <tr><td colspan="7" class="empty">Waiting for fleet telemetry...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+
+  <!-- 3. Compact Square N x N Cross-Encoder Matrix -->
+  <div class="card section-gap">
+    <h2 style="margin-top:0">N x N Cross-Encoder Matrix</h2>
+    <p class="explain">
+      Every runtime encodes valid payloads and every other runtime decodes those bytes to verify wire interoperability.
+      Hover any square to inspect the exact pass/fail count for that encoder (row) to decoder (column) pair.
+    </p>
+    <div id="matrix-meta" class="meta" style="margin-bottom:10px">No matrix run yet</div>
+    <div class="matrix-wrap" id="matrix-container">
+      <div class="empty">Waiting for first cross-encoder cycle...</div>
+    </div>
+    <div class="matrix-legend">
+      <span class="legend-item"><span class="matrix-sq sq-ok-high"></span> All 3 typed tiers pass</span>
+      <span class="legend-item"><span class="matrix-sq sq-ok-low"></span> Struct tier passes</span>
+      <span class="legend-item"><span class="matrix-sq sq-bad"></span> Interop failure</span>
+      <span class="legend-item"><span class="matrix-sq sq-self"></span> Same runtime</span>
     </div>
   </div>
 </main>
@@ -285,8 +439,25 @@ function renderStatus(st) {
     </div>
   `).join("");
 
-  const tbody = document.getElementById("runtimes-body");
   const runtimes = st.runtimes || [];
+  const healthyCount = runtimes.filter(r => r.healthy).length;
+  const totalCrashes = runtimes.reduce((acc, r) => acc + (r.crash_count || 0), 0);
+  const totalTimeouts = runtimes.reduce((acc, r) => acc + (r.timeout_count || 0), 0);
+  document.getElementById("fleet-summary-meta").textContent =
+    `${healthyCount}/${runtimes.length} healthy | crashes=${totalCrashes} | timeouts=${totalTimeouts} (click to toggle table)`;
+
+  const pillsEl = document.getElementById("fleet-pills");
+  if (runtimes.length === 0) {
+    pillsEl.innerHTML = `<span class="meta">Waiting for fleet telemetry...</span>`;
+  } else {
+    pillsEl.innerHTML = runtimes.map(r => `
+      <span class="rt-pill" title="${esc(r.name)} (${esc(r.cohort)}): ${fmtNum(r.exec_count)} execs, ${fmtNum(r.avg_latency_us)} us avg, ${r.crash_count || 0} crashes, ${r.timeout_count || 0} timeouts">
+        <span class="rt-dot ${r.healthy ? "ok" : "bad"}"></span>${esc(r.name)}
+      </span>
+    `).join("");
+  }
+
+  const tbody = document.getElementById("runtimes-body");
   if (runtimes.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" class="empty">No active runtimes reported yet.</td></tr>`;
   } else {
@@ -314,28 +485,31 @@ function renderMatrix(m) {
     container.innerHTML = `<div class="empty">Waiting for first cross-encoder cycle...</div>`;
     return;
   }
-  meta.textContent = `seeds=${m.seeds_tested} | unique_blobs=${m.unique_blobs} | saved=${(m.dedupe_saved_pct || 0).toFixed(1)}% | ${m.duration_ms}ms`;
+  meta.textContent = `seeds=${m.seeds_tested} | unique_blobs=${m.unique_blobs} | saved=${(m.dedupe_saved_pct || 0).toFixed(1)}% | ${fmtNum(m.passed_checks)} pass / ${fmtNum(m.failed_checks)} fail | ${m.duration_ms}ms`;
   const cellMap = {};
+  let maxPassed = 0;
   for (const c of (m.cells || [])) {
     cellMap[c.encoder + "->" + c.decoder] = c;
+    if (c.passed > maxPassed) maxPassed = c.passed;
   }
-  let html = `<table class="matrix-tbl"><thead><tr><th>enc \\ dec</th>`;
-  for (const dec of m.runtimes) html += `<th>${esc(dec)}</th>`;
+  let html = `<table class="matrix-tbl"><thead><tr><th class="row-hdr">enc \\ dec</th>`;
+  for (const dec of m.runtimes) html += `<th class="col-hdr"><span>${esc(dec)}</span></th>`;
   html += `</tr></thead><tbody>`;
   for (const enc of m.runtimes) {
-    html += `<tr><th>${esc(enc)}</th>`;
+    html += `<tr><th class="row-hdr">${esc(enc)}</th>`;
     for (const dec of m.runtimes) {
       if (enc === dec) {
-        html += `<td class="cell-self">.</td>`;
+        html += `<td><span class="matrix-sq sq-self" title="${esc(enc)} (self)"></span></td>`;
         continue;
       }
       const c = cellMap[enc + "->" + dec];
       if (!c || (c.passed === 0 && c.failed === 0)) {
-        html += `<td class="cell-skip">-</td>`;
+        html += `<td><span class="matrix-sq sq-skip" title="${esc(enc)} -> ${esc(dec)}: skipped"></span></td>`;
       } else if (c.failed > 0) {
-        html += `<td class="cell-bad" title="${esc(enc)} -> ${esc(dec)}: ${c.passed} pass, ${c.failed} fail">${c.failed}F</td>`;
+        html += `<td><span class="matrix-sq sq-bad" title="${esc(enc)} -> ${esc(dec)}: ${c.passed} passed, ${c.failed} failed"></span></td>`;
       } else {
-        html += `<td class="cell-ok" title="${esc(enc)} -> ${esc(dec)}: ${c.passed} pass">${c.passed}</td>`;
+        const cls = maxPassed > 0 && c.passed >= maxPassed * 0.7 ? "sq-ok-high" : "sq-ok-low";
+        html += `<td><span class="matrix-sq ${cls}" title="${esc(enc)} -> ${esc(dec)}: ${c.passed} passed, 0 failed"></span></td>`;
       }
     }
     html += `</tr>`;
@@ -348,7 +522,7 @@ function renderFindings(data) {
   const list = data.findings || [];
   const tbody = document.getElementById("findings-body");
   if (list.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="empty">Zero disagreements recorded.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty">Zero open disagreements across all active runtimes.</td></tr>`;
     return;
   }
   tbody.innerHTML = list.map(f => `
@@ -356,30 +530,28 @@ function renderFindings(data) {
       <td class="mono"><span class="badge b-bad">${esc(f.fingerprint)}</span></td>
       <td class="mono">${esc(f.kind)}</td>
       <td class="mono">${esc(f.tier)}</td>
-      <td class="mono">${f.minimized_bytes}B</td>
+      <td class="mono">${fmtNum(f.minimized_bytes)}B</td>
       <td>${esc(f.detail)}</td>
     </tr>
   `).join("");
-
-  if (!selectedFP && list.length > 0) {
-    loadFinding(list[0].fingerprint);
+  if (selectedFP && !list.some(f => f.fingerprint === selectedFP)) {
+    selectedFP = null;
   }
 }
 
 async function loadFinding(fp) {
   selectedFP = fp;
   const box = document.getElementById("finding-inspector");
+  box.innerHTML = `<div class="empty">Loading ${esc(fp)}...</div>`;
   try {
-    const bundle = await fetchJSON("/api/findings/" + encodeURIComponent(fp));
-    const m = bundle.manifest;
+    const b = await fetchJSON("/api/findings/" + encodeURIComponent(fp));
+    const m = b.manifest || {};
     let jsonBlock = "";
     if (m.json_diffs && Object.keys(m.json_diffs).length > 0) {
-      jsonBlock = `
-        <div class="meta" style="margin:12px 0 4px">JSON Diffs (${esc(m.first_diff_path || "$")})</div>
-        <div class="detail-box">${esc(JSON.stringify(m.json_diffs, null, 2))}</div>
-      `;
+      jsonBlock = `<div class="meta" style="margin:10px 0 4px">JSON Diffs (${esc(m.first_diff_path || "$")})</div>` +
+        `<div class="detail-box">${esc(JSON.stringify(m.json_diffs, null, 2))}</div>`;
     }
-    const matrixRows = (bundle.matrix || []).map(r => `
+    const matrixRows = (b.matrix || []).map(r => `
       <tr>
         <td class="mono">${esc(r.runtime)}</td>
         <td><span class="badge ${r.status === 'accept' ? 'b-ok' : r.status === 'skip' ? 'b-info' : 'b-bad'}">${esc(r.status)}</span></td>

@@ -221,3 +221,61 @@ func TestStoreListOpenAndResolve(t *testing.T) {
 		t.Fatalf("reopened store mismatch: Count=%d ResolvedCount=%d", reopened.Count(), reopened.ResolvedCount())
 	}
 }
+
+func TestMatrixRuntimeErrorFingerprintCollapsesAcrossEncoders(t *testing.T) {
+	candA := &oracle.FindingCandidate{
+		Kind:         oracle.KindMatrixInteropFail,
+		Tier:         protocol.TestTierProtobufTypes,
+		MessageType:  "omnibuf.conformance.TestAllTypes",
+		DisagreePair: [2]string{"go", "php-pure"},
+		Results: []*protocol.ExecResult{
+			{Runtime: "php-pure", Response: &protocol.ConformanceResponse{RuntimeError: "Call to undefined function mb_strlen() at /app/foo.php:42"}},
+		},
+	}
+	candB := &oracle.FindingCandidate{
+		Kind:         oracle.KindMatrixInteropFail,
+		Tier:         protocol.TestTierProtobufTypes,
+		MessageType:  "omnibuf.bench.PeerUpdate",
+		DisagreePair: [2]string{"rs", "php-pure"},
+		Results: []*protocol.ExecResult{
+			{Runtime: "php-pure", Response: &protocol.ConformanceResponse{RuntimeError: "Call to undefined function mb_strlen() at /app/foo.php:99"}},
+		},
+	}
+	fpA := ComputeFingerprint(candA)
+	fpB := ComputeFingerprint(candB)
+	if fpA != fpB {
+		t.Fatalf("expected identical fingerprint for same decoder runtime error across encoders/messages, got %s vs %s", fpA, fpB)
+	}
+}
+
+func TestNotifierBurstRateLimit(t *testing.T) {
+	var hits atomic.Int32
+	var mutedHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.Header.Get("Title") == "OmniBuf Crucible: Alert Burst Muted" {
+			mutedHits.Add(1)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	n := NewNotifier("", srv.URL, "test-topic")
+	for i := 0; i < 10; i++ {
+		n.Notify(&Manifest{
+			Fingerprint:    "fp" + string(rune('a'+i)),
+			Kind:           "matrix_interop_fail",
+			Tier:           "TIER_PROTOBUF_TYPES",
+			MessageType:    "TestAllTypes",
+			Detail:         "burst test",
+			MinimizedBytes: 12,
+		})
+	}
+	// Expect 4 regular alerts + 1 mute notice = 5 total requests.
+	if got := hits.Load(); got != 5 {
+		t.Fatalf("expected 5 ntfy requests (4 alerts + 1 mute notice), got %d", got)
+	}
+	if got := mutedHits.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 mute notice, got %d", got)
+	}
+}

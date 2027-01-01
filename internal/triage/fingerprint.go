@@ -51,6 +51,21 @@ func ComputeFingerprint(cand *oracle.FindingCandidate) string {
 		parts = append(parts, strings.Join(diffPair, ","), cand.FirstDiffPath)
 
 	case oracle.KindMatrixInteropFail:
+		// If the decoder crashed, timed out, or threw a runtime exception, collapse
+		// across all encoders/seeds/message types into one fingerprint per (tier, decoder, error).
+		if len(cand.Results) > 0 && cand.Results[0] != nil {
+			r := cand.Results[0]
+			if r.Crashed || r.TimedOut || (r.Response != nil && r.Response.RuntimeError != "") {
+				errKey := normalizeFrameLine(r.TransportE)
+				if r.Response != nil && r.Response.RuntimeError != "" {
+					errKey = normalizeFrameLine(r.Response.RuntimeError)
+				} else if errKey == "" {
+					errKey = r.Signal + "|" + topNormalizedFrames(r.Stderr, 2)
+				}
+				parts = append(parts, "dec="+cand.DisagreePair[1], errKey)
+				break
+			}
+		}
 		parts = append(parts, cand.DisagreePair[0], cand.DisagreePair[1], cand.MessageType, fmt.Sprintf("sd=%v", cand.SelfDescrib))
 
 	default:
