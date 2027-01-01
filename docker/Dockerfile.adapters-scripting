@@ -12,7 +12,7 @@ FROM debian:trixie-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
       bash build-essential ca-certificates clang libclang-dev composer curl \
-      elixir erlang-dev erlang-nox git php-cli php-dev pkg-config \
+      elixir erlang-dev erlang-nox git php-cli php-curl php-dev php-xml php-zip pkg-config \
       python3 python3-pip python3-venv ruby ruby-dev unzip wget && \
     rm -rf /var/lib/apt/lists/* && \
     git config --global --add safe.directory '*'
