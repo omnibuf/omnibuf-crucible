@@ -104,6 +104,13 @@
     overflow: hidden;
   }
   .section-gap { margin-top: 18px; }
+  .split-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 1100px) { .split-2 { grid-template-columns: 1fr; } }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
   th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
@@ -390,8 +397,8 @@
     </div>
   </div>
 
-  <!-- 2. Compact, expandable Runtime Fleet Health -->
-  <div class="section-gap">
+  <!-- 2 & 3. Half-width side-by-side Runtime Fleet Health + N x N Cross-Encoder Matrix -->
+  <div class="split-2 section-gap">
     <details class="fleet-details" id="fleet-details">
       <summary>
         <div class="fleet-summary-head">
@@ -421,24 +428,23 @@
         </table>
       </div>
     </details>
-  </div>
 
-  <!-- 3. Compact Square N x N Cross-Encoder Matrix -->
-  <div class="card section-gap">
-    <h2 style="margin-top:0">N x N Cross-Encoder Matrix</h2>
-    <p class="explain">
-      Every runtime encodes valid payloads and every other runtime decodes those bytes to verify wire interoperability.
-      Hover any square to inspect the exact pass/fail count for that encoder (row) to decoder (column) pair.
-    </p>
-    <div id="matrix-meta" class="meta" style="margin-bottom:10px">No matrix run yet</div>
-    <div class="matrix-wrap" id="matrix-container">
-      <div class="empty">Waiting for first cross-encoder cycle...</div>
-    </div>
-    <div class="matrix-legend">
-      <span class="legend-item"><span class="matrix-sq sq-ok-high"></span> All 3 typed tiers pass</span>
-      <span class="legend-item"><span class="matrix-sq sq-ok-low"></span> Struct tier passes</span>
-      <span class="legend-item"><span class="matrix-sq sq-bad"></span> Interop failure</span>
-      <span class="legend-item"><span class="matrix-sq sq-self"></span> Same runtime</span>
+    <div class="card">
+      <h2 style="margin-top:0">N x N Cross-Encoder Matrix</h2>
+      <p class="explain">
+        Every runtime encodes valid payloads and every other runtime decodes those bytes to verify wire interoperability.
+        Hover any square to inspect the exact pass/fail count for that encoder (row) to decoder (column) pair.
+      </p>
+      <div id="matrix-meta" class="meta" style="margin-bottom:10px">No matrix run yet</div>
+      <div class="matrix-wrap" id="matrix-container">
+        <div class="empty">Waiting for first cross-encoder cycle...</div>
+      </div>
+      <div class="matrix-legend">
+        <span class="legend-item"><span class="matrix-sq sq-ok-high"></span> All 3 typed tiers pass</span>
+        <span class="legend-item"><span class="matrix-sq sq-ok-low"></span> Struct tier passes</span>
+        <span class="legend-item"><span class="matrix-sq sq-bad"></span> Interop failure</span>
+        <span class="legend-item"><span class="matrix-sq sq-self"></span> Same runtime</span>
+      </div>
     </div>
   </div>
 </main>
