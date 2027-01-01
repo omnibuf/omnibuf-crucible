@@ -234,5 +234,65 @@ func firstDiff(path string, a, b any) string {
 		}
 		return ""
 	}
+	if isFloat32HalfwayTie(a, b) {
+		return ""
+	}
 	return path
+}
+
+// isFloat32HalfwayTie reports whether two distinct float64 JSON values are both
+// valid shortest round-trip IEEE-754 float32 decimal tie-breaks (e.g. 0.00024414062
+// vs 0.00024414063 for exact 2^-12 = 0.000244140625, or -1.0039062 vs -1.0039063
+// for exact -1.00390625). Distinct shortest-decimal algorithms (Ryu, Grisu3,
+// Dragonbox, Go strconv, V8) legally break exact ...5 halfway ties either way.
+// Float64-widening bugs (e.g. -1160495488 vs -1160495500) have different
+// significand lengths and do not straddle float64(f32) symmetrically, so they
+// are still rejected as real bugs.
+func isFloat32HalfwayTie(a, b any) bool {
+	af, aok := a.(float64)
+	bf, bok := b.(float64)
+	if !aok || !bok || math.IsNaN(af) || math.IsNaN(bf) || math.IsInf(af, 0) || math.IsInf(bf, 0) || af == 0 || bf == 0 {
+		return false
+	}
+	f32a := float32(af)
+	f32b := float32(bf)
+	if math.Float32bits(f32a) != math.Float32bits(f32b) {
+		return false
+	}
+	exact := float64(f32a)
+	// Must straddle the exact float32 value symmetrically (midpoint tie).
+	if !((af < exact && exact < bf) || (bf < exact && exact < af)) {
+		return false
+	}
+	mid := (af + bf) * 0.5
+	if math.Abs(mid-exact) > math.Abs(exact)*1e-11 {
+		return false
+	}
+	// Both must have the same number of significant decimal digits (<= 9) differing by 1 in the last digit.
+	da, ea := significantDigits(af)
+	db, eb := significantDigits(bf)
+	if ea != eb || len(da) != len(db) || len(da) == 0 || len(da) > 9 {
+		return false
+	}
+	ia, errA := strconv.ParseInt(da, 10, 64)
+	ib, errB := strconv.ParseInt(db, 10, 64)
+	if errA != nil || errB != nil {
+		return false
+	}
+	diff := ia - ib
+	return diff == 1 || diff == -1
+}
+
+func significantDigits(f float64) (string, int) {
+	s := strconv.FormatFloat(math.Abs(f), 'e', -1, 64)
+	parts := strings.SplitN(s, "e", 2)
+	if len(parts) != 2 {
+		return "", 0
+	}
+	digits := strings.ReplaceAll(parts[0], ".", "")
+	exp, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return "", 0
+	}
+	return digits, exp
 }

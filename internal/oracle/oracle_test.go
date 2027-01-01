@@ -75,3 +75,45 @@ func TestCompareTierDetectsSplitJSONAndCrash(t *testing.T) {
 		t.Fatalf("expected KindCrash, got %+v", cand)
 	}
 }
+
+func TestFloat32HalfwayTieEquivalence(t *testing.T) {
+	// Valid IEEE-754 float32 halfway ties (2^-12 = 0.000244140625 and -1.00390625)
+	// must be treated as equivalent across shortest-decimal formatters.
+	validTies := [][2]string{
+		{`{"field_17":0.00024414063}`, `{"field_17":0.00024414062}`},
+		{`{"field_13":-1.0039062}`, `{"field_13":-1.0039063}`},
+	}
+	for _, pair := range validTies {
+		a, _, err := NormalizeJSON(pair[0])
+		if err != nil {
+			t.Fatalf("normalize a: %v", err)
+		}
+		b, _, err := NormalizeJSON(pair[1])
+		if err != nil {
+			t.Fatalf("normalize b: %v", err)
+		}
+		if d := FirstJSONDiffPath(a, b); d != "" {
+			t.Errorf("expected halfway tie %s == %s, got diff at %s", pair[0], pair[1], d)
+		}
+	}
+
+	// Real float64-widening or numeric bugs must still be flagged.
+	realBugs := [][2]string{
+		{`{"field_13":-1160495500}`, `{"field_13":-1160495488}`},
+		{`{"field_13":10000000000000000}`, `{"field_13":10000000272564224}`},
+		{`{"field_13":1.23}`, `{"field_13":1.24}`},
+	}
+	for _, pair := range realBugs {
+		a, _, err := NormalizeJSON(pair[0])
+		if err != nil {
+			t.Fatalf("normalize a: %v", err)
+		}
+		b, _, err := NormalizeJSON(pair[1])
+		if err != nil {
+			t.Fatalf("normalize b: %v", err)
+		}
+		if d := FirstJSONDiffPath(a, b); d == "" {
+			t.Errorf("expected real bug diff for %s vs %s, got none", pair[0], pair[1])
+		}
+	}
+}

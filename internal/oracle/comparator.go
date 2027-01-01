@@ -192,7 +192,8 @@ func CompareTier(req *protocol.ConformanceRequest, category string, results []*p
 			if cur.canon != ref.canon {
 				diffPath := FirstJSONDiffPath(ref.val, cur.val)
 				if diffPath == "" {
-					diffPath = "$"
+					// Trees are semantically identical (e.g. valid IEEE-754 float32 halfway tie-break).
+					continue
 				}
 				return &FindingCandidate{
 					Kind:          KindJSONMismatch,
