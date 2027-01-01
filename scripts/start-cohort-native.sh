@@ -137,10 +137,30 @@ build_unreal() {
 }
 
 build_zig() {
-  [ -x "$REPOS/omnibuf-zig/zig-out/bin/conformance-zig" ] || return 1
-  cp "$REPOS/omnibuf-zig/zig-out/bin/conformance-zig" "$OUT/.conformance-zig.tmp"
-  mv -f "$OUT/.conformance-zig.tmp" "$OUT/conformance-zig"
+  [ -f "$REPOS/omnibuf-zig/build.zig" ] || return 1
+  echo "[native] Building conformance-zig..."
+  (
+    rm -rf /tmp/work-zig
+    cp -a "$REPOS/omnibuf-zig" /tmp/work-zig
+    cd /tmp/work-zig
+    zig build -Doptimize=ReleaseFast
+    cp zig-out/bin/conformance-zig "$OUT/.conformance-zig.tmp"
+    mv -f "$OUT/.conformance-zig.tmp" "$OUT/conformance-zig"
+  ) || { rm -f "$OUT/.conformance-zig.tmp"; return 1; }
   record_sha zig omnibuf-zig
+}
+
+build_blood() {
+  [ -d "$REPOS/omnibuf-blood/conformance" ] || return 1
+  echo "[native] Building conformance-blood..."
+  (
+    rm -rf /tmp/work-blood
+    cp -a "$REPOS/omnibuf-blood" /tmp/work-blood
+    cd /tmp/work-blood/conformance
+    blood build omnibuf_conformance.main --opt 3 -o "$OUT/.conformance-blood.tmp"
+    mv -f "$OUT/.conformance-blood.tmp" "$OUT/conformance-blood"
+  ) || { rm -f "$OUT/.conformance-blood.tmp"; return 1; }
+  record_sha blood omnibuf-blood
 }
 
 check_and_rebuild() {
@@ -179,7 +199,8 @@ watch_and_rebuild() {
       check_and_rebuild gamemaker-asan omnibuf-gamemaker build_gamemaker_asan || true
     fi
     [ -d "$REPOS/omnibuf-unreal" ] && check_and_rebuild unreal omnibuf-unreal build_unreal || true
-    [ -x "$REPOS/omnibuf-zig/zig-out/bin/conformance-zig" ] && check_and_rebuild zig omnibuf-zig build_zig || true
+    [ -f "$REPOS/omnibuf-zig/build.zig" ] && check_and_rebuild zig omnibuf-zig build_zig || true
+    [ -d "$REPOS/omnibuf-blood/conformance" ] && check_and_rebuild blood omnibuf-blood build_blood || true
   done
 }
 
@@ -195,7 +216,8 @@ if [ -d "$REPOS/omnibuf-gamemaker" ]; then
   build_gamemaker_asan || echo "[native] WARN: conformance-gm ASan build failed"
 fi
 [ -d "$REPOS/omnibuf-unreal" ] && { build_unreal || echo "[native] WARN: conformance-unreal build failed"; }
-[ -x "$REPOS/omnibuf-zig/zig-out/bin/conformance-zig" ] && { build_zig || true; }
+[ -f "$REPOS/omnibuf-zig/build.zig" ] && { build_zig || echo "[native] WARN: conformance-zig build failed"; }
+[ -d "$REPOS/omnibuf-blood/conformance" ] && { build_blood || echo "[native] WARN: conformance-blood build failed"; }
 
 watch_and_rebuild &
 

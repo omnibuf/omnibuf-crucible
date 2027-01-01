@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Native Systems Cohort: Go, Rust, C++20 (+ ASan/UBSan), GameMaker C99 (+ ASan/UBSan), Unreal C++20, Zig
+# Native Systems Cohort: Go, Rust, C++20 (+ ASan/UBSan), GameMaker C99 (+ ASan/UBSan), Unreal C++20, Zig, Blood
 
 FROM golang:1.25-bookworm AS agent-builder
 WORKDIR /src
@@ -8,26 +8,30 @@ COPY internal ./internal
 COPY cmd/crucible-agent ./cmd/crucible-agent
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crucible-agent ./cmd/crucible-agent
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-      bash build-essential ca-certificates clang cmake curl git ninja-build \
-      pkg-config protobuf-compiler libprotobuf-dev wget xz-utils && \
-    rm -rf /var/lib/apt/lists/*
+      bash build-essential ca-certificates clang cmake curl git lld llvm \
+      ninja-build pkg-config protobuf-compiler libprotobuf-dev wget xz-utils && \
+    rm -rf /var/lib/apt/lists/* && \
+    git config --global --add safe.directory '*'
 
 # Go toolchain for building conformance-go from /repos/omnibuf-go
 COPY --from=agent-builder /usr/local/go /usr/local/go
-ENV PATH="/usr/local/go/bin:/root/.cargo/bin:/opt/zig:${PATH}"
+ENV PATH="/usr/local/go/bin:/root/.cargo/bin:/root/.local/share/mise/shims:/root/.local/bin:${PATH}"
 
 # buf CLI for Protobuf Editions codegen in conformance-rs and conformance-cpp
 RUN ARCH="$(dpkg --print-architecture)" && \
     case "$ARCH" in amd64) BUF_ARCH="x86_64" ;; arm64) BUF_ARCH="aarch64" ;; *) BUF_ARCH="$ARCH" ;; esac && \
     curl -fsSL "https://github.com/bufbuild/buf/releases/latest/download/buf-Linux-${BUF_ARCH}" -o /usr/local/bin/buf && \
-    chmod +x /usr/local/bin/buf && \
-    git config --global --add safe.directory '*'
+    chmod +x /usr/local/bin/buf
 
 # Rust toolchain (stable) for conformance-rs
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+
+# mise + Zig 0.17.1 + Blood compiler 0.0.28 for omnibuf-zig and omnibuf-blood
+RUN curl -fsSL https://mise.run | sh && \
+    /root/.local/bin/mise use -g zig@0.17.1 github:anomalyco/blood@0.0.28
 
 COPY --from=agent-builder /out/crucible-agent /usr/local/bin/crucible-agent
 COPY scripts/start-cohort-native.sh /usr/local/bin/start-cohort.sh

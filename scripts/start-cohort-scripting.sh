@@ -109,7 +109,7 @@ build_py() {
 
 build_php() {
   [ -d "$REPOS/omnibuf-php" ] || return 1
-  echo "[scripting] Installing omnibuf-php dependencies..."
+  echo "[scripting] Building omnibuf-php (composer + ext-omnibuf)..."
   local tag rel_dir
   tag="$(date +%s)-$$"
   rel_dir="$RELEASES/omnibuf-php-$tag"
@@ -117,6 +117,14 @@ build_php() {
   if ! (cd "$rel_dir" && COMPOSER_ALLOW_SUPERUSER=1 composer install --no-interaction --quiet); then
     rm -rf "$rel_dir"
     return 1
+  fi
+  if [ -d "$rel_dir/ext/rust" ]; then
+    (
+      cd "$rel_dir/ext/rust"
+      cargo build --release --target-dir /tmp/php-ext-target
+      mkdir -p "$rel_dir/ext/modules"
+      cp /tmp/php-ext-target/release/libomnibuf.so "$rel_dir/ext/modules/omnibuf.so"
+    ) || echo "[scripting] WARN: ext-omnibuf build failed (php-pure still available)"
   fi
   swap_symlink "$rel_dir" "$WORK/omnibuf-php"
   prune_releases omnibuf-php
@@ -137,7 +145,22 @@ build_rb() {
 }
 
 build_elixir() {
-  [ -x "$REPOS/omnibuf-elixir/conformance-elixir" ] || return 1
+  [ -f "$REPOS/omnibuf-elixir/mix.exs" ] || return 1
+  echo "[scripting] Building conformance-elixir (Elixir + Rustler NIF)..."
+  local tag rel_dir
+  tag="$(date +%s)-$$"
+  rel_dir="$RELEASES/omnibuf-elixir-$tag"
+  cp -a "$REPOS/omnibuf-elixir" "$rel_dir"
+  if ! (
+    cd "$rel_dir"
+    MIX_ENV=prod mix deps.get >/dev/null
+    OMNIBUF_ESCRIPT=conformance MIX_ENV=prod mix escript.build
+  ); then
+    rm -rf "$rel_dir"
+    return 1
+  fi
+  swap_symlink "$rel_dir" "$WORK/omnibuf-elixir"
+  prune_releases omnibuf-elixir
   record_sha elixir omnibuf-elixir
 }
 
@@ -182,7 +205,7 @@ watch_and_rebuild() {
     [ -d "$REPOS/omnibuf-py" ] && check_and_rebuild py omnibuf-py build_py || true
     [ -d "$REPOS/omnibuf-php" ] && check_and_rebuild php-ext omnibuf-php build_php php-ext php-pure || true
     [ -d "$REPOS/omnibuf-rb" ] && check_and_rebuild rb omnibuf-rb build_rb || true
-    [ -x "$REPOS/omnibuf-elixir/conformance-elixir" ] && check_and_rebuild elixir omnibuf-elixir build_elixir || true
+    [ -f "$REPOS/omnibuf-elixir/mix.exs" ] && check_and_rebuild elixir omnibuf-elixir build_elixir || true
     [ -f "$REPOS/omnibuf-luau/conformance/run_adapter.py" ] && check_and_rebuild luau omnibuf-luau build_luau || true
   done
 }
@@ -190,9 +213,9 @@ watch_and_rebuild() {
 # Initial build pass
 [ -d "$REPOS/omnibuf-es" ] && { build_es || echo "[scripting] WARN: omnibuf-es build failed"; }
 [ -d "$REPOS/omnibuf-py" ] && { build_py || echo "[scripting] WARN: omnibuf-py setup failed"; }
-[ -d "$REPOS/omnibuf-php" ] && { build_php || echo "[scripting] WARN: omnibuf-php composer install failed"; }
+[ -d "$REPOS/omnibuf-php" ] && { build_php || echo "[scripting] WARN: omnibuf-php build failed"; }
 [ -d "$REPOS/omnibuf-rb" ] && { build_rb || echo "[scripting] WARN: omnibuf-rb staging failed"; }
-[ -x "$REPOS/omnibuf-elixir/conformance-elixir" ] && { build_elixir || true; }
+[ -f "$REPOS/omnibuf-elixir/mix.exs" ] && { build_elixir || echo "[scripting] WARN: omnibuf-elixir build failed"; }
 [ -f "$REPOS/omnibuf-luau/conformance/run_adapter.py" ] && { build_luau || true; }
 
 watch_and_rebuild &

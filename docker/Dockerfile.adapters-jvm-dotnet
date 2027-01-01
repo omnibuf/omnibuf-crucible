@@ -27,7 +27,14 @@ RUN ARCH="$(dpkg --print-architecture)" && \
     curl -fsSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/${JDK_ARCH}/jdk/hotspot/normal/eclipse" | \
       tar -xz --strip-components=1 -C /opt/jdk21
 ENV JAVA_HOME=/opt/jdk21
-ENV PATH="/opt/jdk21/bin:${PATH}"
+ENV PATH="/opt/jdk21/bin:/opt/dart-sdk/bin:${PATH}"
+
+# Dart SDK (stable) for omnibuf-dart
+RUN ARCH="$(dpkg --print-architecture)" && \
+    case "$ARCH" in amd64) DART_ARCH="x64" ;; arm64) DART_ARCH="arm64" ;; *) DART_ARCH="$ARCH" ;; esac && \
+    curl -fsSL "https://storage.googleapis.com/dart-archive/channels/stable/release/latest/sdk/dartsdk-linux-${DART_ARCH}-release.zip" -o /tmp/dart.zip && \
+    unzip -q /tmp/dart.zip -d /opt && \
+    rm -f /tmp/dart.zip
 
 COPY --from=agent-builder /out/crucible-agent /usr/local/bin/crucible-agent
 COPY scripts/start-cohort-jvm-dotnet.sh /usr/local/bin/start-cohort.sh

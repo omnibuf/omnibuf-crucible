@@ -144,9 +144,16 @@ build_kt() {
 }
 
 build_dart() {
-  [ -x "$REPOS/omnibuf-dart/bin/conformance_dart" ] || return 1
-  cp "$REPOS/omnibuf-dart/bin/conformance_dart" "$OUT/.conformance_dart.tmp"
-  mv -f "$OUT/.conformance_dart.tmp" "$OUT/conformance_dart"
+  [ -f "$REPOS/omnibuf-dart/pubspec.yaml" ] || return 1
+  echo "[jvm-dotnet] Building conformance_dart..."
+  (
+    rm -rf /tmp/work-dart
+    cp -a "$REPOS/omnibuf-dart" /tmp/work-dart
+    cd /tmp/work-dart
+    dart pub get --no-precompile >/dev/null
+    dart compile exe bin/conformance_dart.dart -o "$OUT/.conformance_dart.tmp"
+    mv -f "$OUT/.conformance_dart.tmp" "$OUT/conformance_dart"
+  ) || { rm -f "$OUT/.conformance_dart.tmp"; return 1; }
   record_sha dart omnibuf-dart
 }
 
@@ -179,7 +186,7 @@ watch_and_rebuild() {
     [ -f "$REPOS/omnibuf-unity/src/OmniBuf.Unity.Conformance/OmniBuf.Unity.Conformance.csproj" ] && check_and_rebuild unity omnibuf-unity build_unity || true
     [ -f "$REPOS/omnibuf-java/pom.xml" ] && check_and_rebuild java omnibuf-java build_java || true
     [ -f "$REPOS/omnibuf-kt/gradlew" ] && check_and_rebuild kt omnibuf-kt build_kt || true
-    [ -x "$REPOS/omnibuf-dart/bin/conformance_dart" ] && check_and_rebuild dart omnibuf-dart build_dart || true
+    [ -f "$REPOS/omnibuf-dart/pubspec.yaml" ] && check_and_rebuild dart omnibuf-dart build_dart || true
   done
 }
 
@@ -188,7 +195,7 @@ watch_and_rebuild() {
 [ -f "$REPOS/omnibuf-unity/src/OmniBuf.Unity.Conformance/OmniBuf.Unity.Conformance.csproj" ] && { build_unity || echo "[jvm-dotnet] WARN: Unity build failed"; }
 [ -f "$REPOS/omnibuf-java/pom.xml" ] && { build_java || echo "[jvm-dotnet] WARN: Java build failed"; }
 [ -f "$REPOS/omnibuf-kt/gradlew" ] && { build_kt || echo "[jvm-dotnet] WARN: Kotlin build failed"; }
-[ -x "$REPOS/omnibuf-dart/bin/conformance_dart" ] && { build_dart || true; }
+[ -f "$REPOS/omnibuf-dart/pubspec.yaml" ] && { build_dart || echo "[jvm-dotnet] WARN: Dart build failed"; }
 
 watch_and_rebuild &
 

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Scripting & Embedded Cohort: TypeScript/Node, Python, PHP (ext + pure), Ruby, Elixir, Luau
+# Scripting & Embedded Cohort: TypeScript/Node, Python, PHP 8.4 (ext + pure), Ruby (+ google-protobuf), Elixir (+ Rust NIF), Luau
 
 FROM golang:1.25-bookworm AS agent-builder
 WORKDIR /src
@@ -8,11 +8,12 @@ COPY internal ./internal
 COPY cmd/crucible-agent ./cmd/crucible-agent
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crucible-agent ./cmd/crucible-agent
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-      bash build-essential ca-certificates composer curl elixir erlang-nox git \
-      php-cli php-dev python3 python3-pip python3-venv ruby ruby-dev unzip wget && \
+      bash build-essential ca-certificates clang libclang-dev composer curl \
+      elixir erlang-dev erlang-nox git php-cli php-dev pkg-config \
+      python3 python3-pip python3-venv ruby ruby-dev unzip wget && \
     rm -rf /var/lib/apt/lists/* && \
     git config --global --add safe.directory '*'
 
@@ -22,9 +23,21 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
     rm -rf /var/lib/apt/lists/* && \
     npm install -g pnpm
 
-# Rust toolchain for maturin (omnibuf-py) and Rustler NIF (omnibuf-elixir)
+# Ruby google-protobuf gem so omnibuf-rb exercises all 3 typed tiers (struct, proto, plugin)
+RUN gem install --no-document google-protobuf
+
+# Official Luau binary for omnibuf-luau
+RUN curl -fsSL https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip -o /tmp/luau.zip && \
+    unzip -q /tmp/luau.zip luau -d /usr/local/bin && \
+    chmod +x /usr/local/bin/luau && \
+    rm -f /tmp/luau.zip
+
+# Rust toolchain for maturin (omnibuf-py), ext-php-rs (omnibuf-php), and Rustler NIF (omnibuf-elixir)
 ENV PATH="/root/.cargo/bin:${PATH}"
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+
+# Pre-install Elixir Hex and Rebar so conformance-elixir builds cleanly
+RUN mix local.hex --force && mix local.rebar --force
 
 COPY --from=agent-builder /out/crucible-agent /usr/local/bin/crucible-agent
 COPY scripts/start-cohort-scripting.sh /usr/local/bin/start-cohort.sh

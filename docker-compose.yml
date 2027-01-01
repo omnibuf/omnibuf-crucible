@@ -9,7 +9,7 @@ services:
     container_name: crucible-adapters-native
     restart: unless-stopped
     cpus: "${ADAPTERS_NATIVE_CPUS:-1.5}"
-    mem_limit: "${ADAPTERS_NATIVE_MEM_LIMIT:-3072m}"
+    mem_limit: "${ADAPTERS_NATIVE_MEM_LIMIT:-4096m}"
     environment:
       - CRUCIBLE_COHORT=native
       - OMNIBUF_REPOS_DIR=/repos
@@ -27,7 +27,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 300s
+      start_period: 600s
 
   adapters-jvm-dotnet:
     build:
@@ -53,7 +53,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 300s
+      start_period: 600s
 
   adapters-scripting:
     build:
@@ -62,7 +62,7 @@ services:
     container_name: crucible-adapters-scripting
     restart: unless-stopped
     cpus: "${ADAPTERS_SCRIPTING_CPUS:-1.5}"
-    mem_limit: "${ADAPTERS_SCRIPTING_MEM_LIMIT:-2560m}"
+    mem_limit: "${ADAPTERS_SCRIPTING_MEM_LIMIT:-4096m}"
     environment:
       - CRUCIBLE_COHORT=scripting
       - OMNIBUF_REPOS_DIR=/repos
@@ -79,7 +79,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 300s
+      start_period: 600s
 
   ring0-fuzzer:
     build:
