@@ -101,21 +101,27 @@ func (r *RemoteAdapter) Execute(ctx context.Context, req *ConformanceRequest) (*
 	if err != nil {
 		r.consecutive++
 		r.lastErr = err.Error()
-		timedOut := reqCtx.Err() != nil
+		// Parent context cancellation (fleet shutdown) or transient container
+		// network errors (DNS/dial/connection refused during rolling restarts)
+		// are transport errors, NOT crashes of the OmniBuf runtime binary.
+		if ctx.Err() != nil {
+			r.mu.Unlock()
+			return nil, ctx.Err()
+		}
+		timedOut := reqCtx.Err() == context.DeadlineExceeded
 		if timedOut {
 			r.timeoutCnt++
-		} else {
-			r.crashCount++
+			r.mu.Unlock()
+			return &ExecResult{
+				Runtime:    r.cfg.Name,
+				Cohort:     r.cfg.Cohort,
+				Duration:   dur,
+				TimedOut:   true,
+				TransportE: err.Error(),
+			}, nil
 		}
 		r.mu.Unlock()
-		return &ExecResult{
-			Runtime:    r.cfg.Name,
-			Cohort:     r.cfg.Cohort,
-			Duration:   dur,
-			TimedOut:   timedOut,
-			Crashed:    !timedOut,
-			TransportE: err.Error(),
-		}, nil
+		return nil, fmt.Errorf("remote agent unreachable (%s): %w", r.cfg.Name, err)
 	}
 	r.mu.Unlock()
 	defer httpResp.Body.Close()
