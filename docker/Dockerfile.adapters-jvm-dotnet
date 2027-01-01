@@ -11,9 +11,14 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crucible-agent ./c
 FROM mcr.microsoft.com/dotnet/sdk:8.0-bookworm-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-      bash ca-certificates curl git maven unzip wget && \
+      bash ca-certificates curl git unzip wget && \
     rm -rf /var/lib/apt/lists/* && \
     git config --global --add safe.directory '*'
+
+# Apache Maven 3.9.9 (required by build-helper-maven-plugin:3.9.0 in omnibuf-java)
+RUN curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz | \
+      tar -xz -C /opt && \
+    ln -s /opt/apache-maven-3.9.9/bin/mvn /usr/local/bin/mvn
 
 # Temurin OpenJDK 21 (required by omnibuf-java and omnibuf-kt)
 RUN ARCH="$(dpkg --print-architecture)" && \

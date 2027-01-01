@@ -76,7 +76,7 @@ build_cpp() {
   [ -d "$REPOS/omnibuf-cpp" ] || return 1
   echo "[native] Building conformance-cpp (release)..."
   (
-    cmake -S "$REPOS/omnibuf-cpp" -B /tmp/cpp-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake -S "$REPOS/omnibuf-cpp" -B /tmp/cpp-build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
     cmake --build /tmp/cpp-build --target conformance-cpp
     cp /tmp/cpp-build/conformance-cpp "$OUT/.conformance-cpp.tmp"
     mv -f "$OUT/.conformance-cpp.tmp" "$OUT/conformance-cpp"
@@ -88,7 +88,7 @@ build_cpp_asan() {
   [ -d "$REPOS/omnibuf-cpp" ] || return 1
   echo "[native] Building conformance-cpp (ASan/UBSan)..."
   (
-    cmake -S "$REPOS/omnibuf-cpp" -B /tmp/cpp-san -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    cmake -S "$REPOS/omnibuf-cpp" -B /tmp/cpp-san -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=RelWithDebInfo \
       -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
       -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
     cmake --build /tmp/cpp-san --target conformance-cpp
