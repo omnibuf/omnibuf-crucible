@@ -71,7 +71,7 @@
     color: var(--ok);
     border: 1px solid rgba(34, 197, 94, 0.35);
   }
-  .meta { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .meta { color: var(--muted); font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
   .explain { color: var(--muted); font-size: 13px; margin: 4px 0 12px; }
   main { max-width: 1440px; margin: 0 auto; padding: 20px 24px 48px; }
   .kpis {
@@ -85,10 +85,20 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 14px 16px;
+    min-height: 92px;
   }
   .kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
-  .kpi .value { font-size: 24px; font-weight: 700; font-family: var(--mono); margin-top: 4px; }
-  .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; font-family: var(--mono); }
+  .kpi .value { font-size: 24px; font-weight: 700; font-family: var(--mono); font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .kpi .sub {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 2px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   h2 {
     font-size: 13px;
     text-transform: uppercase;
@@ -445,6 +455,51 @@
   .flow-dot-2 { animation: funnelFlow 1.6s ease-in-out 0.8s infinite; }
   .funnel-stage { transition: opacity 0.2s ease, filter 0.2s ease; }
   .funnel-stage:hover { filter: brightness(1.18); }
+  #ring2-detail, #ring2-schemafuzz {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-height: 18px;
+  }
+  .ring-stat .v { font-variant-numeric: tabular-nums; }
+  @media (max-width: 720px) {
+    header { padding: 12px 14px; }
+    main { padding: 14px 12px 36px; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .kpi { padding: 10px 12px; min-height: 78px; }
+    .kpi .value { font-size: 20px; }
+    .findings-tbl thead { display: none; }
+    .findings-tbl, .findings-tbl tbody { display: block; width: 100%; }
+    .findings-tbl tr.finding-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      padding: 10px 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .findings-tbl tr.finding-row td {
+      display: inline-flex;
+      align-items: center;
+      padding: 0;
+      border: none;
+      background: transparent !important;
+    }
+    .findings-tbl tr.finding-row td:nth-child(5) {
+      flex: 1 0 100%;
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-word;
+      margin-top: 2px;
+    }
+    .findings-tbl tr.finding-expand-row,
+    .findings-tbl tr.finding-expand-row td {
+      display: block;
+      width: 100%;
+    }
+    .finding-drawer { padding: 10px 8px; }
+  }
 </style>
 </head>
 <body>
@@ -463,7 +518,7 @@
   <h2 style="margin-top:4px">Unique Findings</h2>
   <div class="card">
     <div style="overflow-x:auto">
-      <table>
+      <table class="findings-tbl">
         <thead>
           <tr>
             <th>Fingerprint</th>
