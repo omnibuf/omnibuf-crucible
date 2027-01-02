@@ -951,13 +951,29 @@ function renderRing2(r2) {
   const logsEl = document.getElementById("ring2-logs");
   if (logsEl) {
     const logs = Array.isArray(r2.recent_logs) ? r2.recent_logs : [];
-    if (logs.length === 0) {
-      logsEl.innerHTML = '<div class="meta">No Ring 2 logs recorded yet.</div>';
+    const labelForLog = name => {
+      if (name.startsWith("miri-")) return "Rust Miri";
+      if (name.startsWith("asan-poison-")) return "ASan / Race";
+      if (name.startsWith("schema-fuzz-")) return "Schema Fuzz";
+      if (name === "last-sync.log") return "Repo Sync";
+      return name.replace(/\.log$/, "");
+    };
+    const seen = new Set();
+    const deduped = [];
+    for (const l of logs) {
+      const label = labelForLog(l.name || "");
+      if (seen.has(label)) continue;
+      seen.add(label);
+      deduped.push({ label, mod_time: l.mod_time, tail: l.tail });
+      if (deduped.length >= 4) break;
+    }
+    if (deduped.length === 0) {
+      logsEl.innerHTML = '<div class="meta">No Ring 2 runs recorded yet.</div>';
     } else {
-      logsEl.innerHTML = logs.slice(0, 4).map(l => `
+      logsEl.innerHTML = deduped.map(l => `
         <div class="ring-log-item">
           <div class="ring-log-head">
-            <span>${esc(l.name)}</span>
+            <span>${esc(l.label)}</span>
             <span class="meta">${esc(fmtAgo(l.mod_time))}</span>
           </div>
           ${l.tail ? `<div class="ring-log-tail" title="${esc(l.tail)}">${esc(l.tail)}</div>` : ""}
