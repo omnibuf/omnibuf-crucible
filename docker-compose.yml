@@ -8,7 +8,7 @@ services:
       dockerfile: docker/Dockerfile.adapters-native
     container_name: crucible-adapters-native
     restart: unless-stopped
-    cpus: "${ADAPTERS_NATIVE_CPUS:-1.5}"
+    cpus: "${ADAPTERS_NATIVE_CPUS:-3.0}"
     mem_limit: "${ADAPTERS_NATIVE_MEM_LIMIT:-4096m}"
     environment:
       - CRUCIBLE_COHORT=native
@@ -35,7 +35,7 @@ services:
       dockerfile: docker/Dockerfile.adapters-jvm-dotnet
     container_name: crucible-adapters-jvm-dotnet
     restart: unless-stopped
-    cpus: "${ADAPTERS_JVM_DOTNET_CPUS:-1.5}"
+    cpus: "${ADAPTERS_JVM_DOTNET_CPUS:-3.0}"
     mem_limit: "${ADAPTERS_JVM_DOTNET_MEM_LIMIT:-3072m}"
     environment:
       - CRUCIBLE_COHORT=jvm-dotnet
@@ -61,7 +61,7 @@ services:
       dockerfile: docker/Dockerfile.adapters-scripting
     container_name: crucible-adapters-scripting
     restart: unless-stopped
-    cpus: "${ADAPTERS_SCRIPTING_CPUS:-1.5}"
+    cpus: "${ADAPTERS_SCRIPTING_CPUS:-3.0}"
     mem_limit: "${ADAPTERS_SCRIPTING_MEM_LIMIT:-4096m}"
     environment:
       - CRUCIBLE_COHORT=scripting
@@ -87,14 +87,14 @@ services:
       dockerfile: docker/Dockerfile.orchestrator
     container_name: crucible-ring0-fuzzer
     restart: unless-stopped
-    cpus: "${RING0_CPUS:-2.0}"
+    cpus: "${RING0_CPUS:-4.0}"
     mem_limit: "${RING0_MEM_LIMIT:-1536m}"
     command:
       - /usr/local/bin/crucible-ring0
       - --config=/config/runtimes.docker.toml
       - --state=/state
       - --dict=/app/dict/omnibuf.dict
-      - --workers=${RING0_WORKERS:-4}
+      - --workers=${RING0_WORKERS:-8}
       - --cohort=native
     depends_on:
       adapters-native:
@@ -119,7 +119,7 @@ services:
       dockerfile: docker/Dockerfile.orchestrator
     container_name: crucible-ring1-fleet
     restart: unless-stopped
-    cpus: "${RING1_CPUS:-1.5}"
+    cpus: "${RING1_CPUS:-2.5}"
     mem_limit: "${RING1_MEM_LIMIT:-1024m}"
     environment:
       - OMNIBUF_REPOS_DIR=/repos
@@ -134,7 +134,7 @@ services:
       - --state=/state
       - --dict=/app/dict/omnibuf.dict
       - --repos=/repos
-      - --concurrency=${RING1_CONCURRENCY:-6}
+      - --concurrency=${RING1_CONCURRENCY:-24}
       - --sweep-interval=${SWEEP_INTERVAL:-15m}
       - --matrix-interval=${MATRIX_INTERVAL:-1h}
       - --status-interval=${STATUS_INTERVAL:-3s}

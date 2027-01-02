@@ -30,10 +30,10 @@ Crucible runs a stratified 3-ring loop across isolated Docker Compose services:
 +------------------------------+    +----------------------------------+
 ```
 
-- **Ring 0 (`crucible-ring0`)** runs high-speed raw-byte, dictionary, Wire AST, and Opaque Splice mutations against fast native targets, exporting coverage-expanding inputs into `./state/frontier/pending/`.
-- **Ring 1 (`crucible-fleet`)** replays every frontier payload across all active runtimes, executes rotating 15-minute Wycheproof/VM-trap adversarial sweeps, and runs an hourly deduplicated `N x N` cross-encoder interop matrix.
-- **Ring 2 (`ring2-deep`)** runs scheduled mutation testing (`cargo-mutants` / `gremlins`), ASan/UBSan + `0xDE` buffer poisoning, Rust Miri, and random `FileDescriptorSet` schema/codegen smoke cycles.
-- **Dashboard (`crucible-dashboard`)** serves live stats, runtime health, the `N x N` heatmap, and minimized findings at `:8787`.
+- **Fast fuzzer (`crucible-ring0`)** mutates valid and malformed packets at high speed against the native runtimes and saves any input that hits new code paths into `./state/frontier/pending/`.
+- **Fleet runner (`crucible-fleet`)** takes each saved input and runs it across all 21 runtimes to check for disagreements. Every 15 minutes it runs a fixed set of hostile edge-case tests (allocation bombs, deep nesting, numeric boundaries), and every hour it checks that every runtime can decode bytes encoded by every other runtime.
+- **Deep checks (`ring2-deep`)** runs slower background checks on a schedule: mutation testing (`cargo-mutants` / `gremlins`), memory sanitizers (ASan/UBSan and Miri), and random `.proto` codegen tests.
+- **Dashboard (`crucible-dashboard`)** shows live throughput, runtime health, the cross-encoder grid, and minimized bug reports at `:8787`.
 
 ## Quickstart (Docker Compose)
 
