@@ -914,9 +914,25 @@ function renderRing1(st) {
   }
 }
 
+function fmtRing2Phase(phase) {
+  const map = {
+    rust_miri: "Rust Miri",
+    asan_poison: "ASan / Race",
+    schema_codegen: "Schema Fuzz",
+    schema_fuzz: "Schema Fuzz",
+    mutation_rs: "Rust Mutants",
+    mutation_go: "Go Mutants",
+    mutation_skipped: "Mutants Skipped",
+    ready: "Ready",
+    idle: "Idle",
+    pending: "Pending",
+  };
+  return map[phase] || phase || "Pending";
+}
+
 function renderRing2(r2) {
   const phaseEl = document.getElementById("ring2-phase");
-  if (phaseEl) phaseEl.textContent = r2.phase || "pending";
+  if (phaseEl) phaseEl.textContent = fmtRing2Phase(r2.phase);
   const detailEl = document.getElementById("ring2-detail");
   if (detailEl) {
     const ago = r2.updated_at ? " (" + fmtAgo(r2.updated_at) + ")" : "";
@@ -971,7 +987,7 @@ function updateRingsViz(st, r2) {
 
   const r2El = document.getElementById("viz-funnel-r2");
   if (r2El) {
-    r2El.textContent = (r2 && r2.phase) ? r2.phase : "pending";
+    r2El.textContent = fmtRing2Phase(r2 && r2.phase);
   }
   const r2Poly = document.getElementById("viz-funnel-r2-poly");
   if (r2Poly) {

@@ -174,9 +174,13 @@ services:
     environment:
       - OMNIBUF_REPOS_DIR=/repos
       - CRUCIBLE_STATE_DIR=/state
-      - RING2_FAST_INTERVAL=${RING2_FAST_INTERVAL:-6h}
-      - RING2_MUTATION_INTERVAL=${RING2_MUTATION_INTERVAL:-24h}
+      - RING2_FAST_SECONDS=${RING2_FAST_SECONDS:-300}
+      - RING2_MUTATION_SECONDS=${RING2_MUTATION_SECONDS:-21600}
       - SYNC_INTERVAL=${SYNC_INTERVAL:-30m}
+      - NTFY_URL=${NTFY_URL:-}
+      - NTFY_TOPIC=${NTFY_TOPIC:-omnibuf-crucible}
+      - NTFY_TOKEN=${NTFY_TOKEN:-}
+      - NTFY_CLICK_URL=${NTFY_CLICK_URL:-}
     volumes:
       - ./scripts:/app/scripts:ro
       - ${OMNIBUF_REPOS_DIR:-./repos}:/repos
