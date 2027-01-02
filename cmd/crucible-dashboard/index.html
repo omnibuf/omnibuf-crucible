@@ -427,7 +427,7 @@
   }
   .rings-layout {
     display: grid;
-    grid-template-columns: 280px 1fr 1fr;
+    grid-template-columns: 320px 1fr 1fr;
     gap: 16px;
     align-items: stretch;
   }
@@ -441,7 +441,7 @@
   }
   .funnel-svg {
     width: 100%;
-    max-width: 248px;
+    max-width: 286px;
     height: auto;
     overflow: visible;
   }
@@ -546,34 +546,39 @@
   <div class="rings-layout section-gap">
     <div class="card rings-viz-card">
       <div class="meta" style="align-self:flex-start;text-transform:uppercase;letter-spacing:0.05em;font-size:11px">Fuzzing Funnel</div>
-      <svg class="funnel-svg" viewBox="0 0 240 216" aria-label="Crucible Ring 0 to Ring 1 to Ring 2 funnel">
+      <svg class="funnel-svg" viewBox="0 0 280 264" aria-label="Crucible Ring 0 to Ring 1 to Ring 2 funnel">
         <!-- Stage 0: Ring 0 Native Fuzzer (wide top) -->
         <g class="funnel-stage">
-          <polygon points="8,8 232,8 202,58 38,58" fill="rgba(34,197,94,0.16)" stroke="#22c55e" stroke-width="1.5" stroke-linejoin="round"></polygon>
-          <text x="120" y="27" text-anchor="middle" fill="#86efac" font-family="ui-monospace, monospace" font-size="10" font-weight="600">RING 0 &middot; NATIVE FUZZER</text>
-          <text id="viz-funnel-r0" x="120" y="45" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, monospace" font-size="13" font-weight="700">-</text>
+          <polygon points="6,6 274,6 244,68 36,68" fill="rgba(34,197,94,0.16)" stroke="#22c55e" stroke-width="1.5" stroke-linejoin="round"></polygon>
+          <text x="140" y="24" text-anchor="middle" fill="#86efac" font-family="ui-monospace, monospace" font-size="10" font-weight="600">RING 0 &middot; 9 NATIVE RUNTIMES</text>
+          <text id="viz-funnel-r0" x="140" y="42" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, monospace" font-size="13" font-weight="700">-</text>
+          <text x="140" y="58" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace, monospace" font-size="9">mutates &amp; compares native codecs</text>
         </g>
 
-        <!-- Flow arrows 0 -> 1 -->
-        <circle class="flow-dot" cx="120" cy="60" r="2.5" fill="#22c55e"></circle>
-        <circle class="flow-dot-2" cx="120" cy="60" r="2.5" fill="#38bdf8"></circle>
+        <!-- Flow connector 0 -> 1 -->
+        <circle class="flow-dot" cx="140" cy="70" r="2.5" fill="#22c55e"></circle>
+        <circle class="flow-dot-2" cx="140" cy="70" r="2.5" fill="#38bdf8"></circle>
+        <text id="viz-flow-01" x="140" y="92" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace, monospace" font-size="9">novel edges &rarr; frontier queue</text>
 
         <!-- Stage 1: Ring 1 21-Runtime Fleet (middle) -->
         <g class="funnel-stage">
-          <polygon id="viz-funnel-r1-poly" points="42,76 198,76 172,126 68,126" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.5" stroke-linejoin="round"></polygon>
-          <text x="120" y="95" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="10" font-weight="600">RING 1 &middot; 21 RUNTIMES</text>
-          <text id="viz-funnel-r1" x="120" y="113" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, monospace" font-size="12" font-weight="700">-</text>
+          <polygon id="viz-funnel-r1-poly" points="38,100 242,100 214,162 66,162" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.5" stroke-linejoin="round"></polygon>
+          <text x="140" y="118" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="10" font-weight="600">RING 1 &middot; ALL 21 RUNTIMES</text>
+          <text id="viz-funnel-r1" x="140" y="136" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, monospace" font-size="12" font-weight="700">-</text>
+          <text x="140" y="152" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace, monospace" font-size="9">21-way replay &middot; sweeps &middot; matrix</text>
         </g>
 
-        <!-- Flow arrows 1 -> 2 -->
-        <circle class="flow-dot" cx="120" cy="128" r="2.5" fill="#38bdf8"></circle>
-        <circle class="flow-dot-2" cx="120" cy="128" r="2.5" fill="#c084fc"></circle>
+        <!-- Flow connector 1 -> 2 -->
+        <circle class="flow-dot" cx="140" cy="164" r="2.5" fill="#38bdf8"></circle>
+        <circle class="flow-dot-2" cx="140" cy="164" r="2.5" fill="#c084fc"></circle>
+        <text x="140" y="186" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace, monospace" font-size="9">every 5m deep checks</text>
 
-        <!-- Stage 2: Ring 2 Deep Verification & Findings (narrow bottom) -->
+        <!-- Stage 2: Ring 2 Deep Verification (narrow bottom) -->
         <g class="funnel-stage">
-          <polygon id="viz-funnel-r2-poly" points="72,144 168,144 150,198 90,198" fill="rgba(192,132,252,0.16)" stroke="#c084fc" stroke-width="1.5" stroke-linejoin="round"></polygon>
-          <text x="120" y="164" text-anchor="middle" fill="#d8b4fe" font-family="ui-monospace, monospace" font-size="10" font-weight="600">RING 2 &middot; DEEP</text>
-          <text id="viz-funnel-r2" x="120" y="182" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, monospace" font-size="11" font-weight="700">-</text>
+          <polygon id="viz-funnel-r2-poly" points="68,194 212,194 190,256 90,256" fill="rgba(192,132,252,0.16)" stroke="#c084fc" stroke-width="1.5" stroke-linejoin="round"></polygon>
+          <text x="140" y="212" text-anchor="middle" fill="#d8b4fe" font-family="ui-monospace, monospace" font-size="10" font-weight="600">RING 2 &middot; DEEP</text>
+          <text id="viz-funnel-r2" x="140" y="230" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, monospace" font-size="12" font-weight="700">-</text>
+          <text x="140" y="246" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace, monospace" font-size="9">Miri &middot; ASan &middot; SchemaFuzz</text>
         </g>
       </svg>
     </div>
@@ -1049,13 +1054,23 @@ function updateRingsViz(st, r2) {
   const r0Rate = st.ring0 ? Number(st.ring0.execs_per_sec || 0) : 0;
   const r0El = document.getElementById("viz-funnel-r0");
   if (r0El) {
-    const rateTxt = r0Rate >= 1000 ? (r0Rate / 1000).toFixed(1) + "k/s" : Math.round(r0Rate) + "/s";
+    const rateTxt = r0Rate >= 1000 ? (r0Rate / 1000).toFixed(1) + "k exec/s" : Math.round(r0Rate) + " exec/s";
     r0El.textContent = rateTxt;
+  }
+
+  const flow01 = document.getElementById("viz-flow-01");
+  if (flow01) {
+    const pending = Number(st.frontier_pending || 0);
+    flow01.textContent = "novel edges \u2192 " + fmtNum(pending) + " queued";
   }
 
   const r1El = document.getElementById("viz-funnel-r1");
   if (r1El) {
-    r1El.textContent = fmtNum(st.frontier_processed) + " replayed";
+    const r1Rate = Number(st.execs_per_sec || 0);
+    const active = Math.max(1, Number(st.active_runtimes || 21));
+    const msgPerSec = Math.round(r1Rate / active);
+    const execTxt = r1Rate >= 1000 ? (r1Rate / 1000).toFixed(1) + "k" : Math.round(r1Rate).toString();
+    r1El.textContent = "~" + fmtNum(msgPerSec) + " msg/s (" + execTxt + " exec/s)";
   }
   const r1Poly = document.getElementById("viz-funnel-r1-poly");
   if (r1Poly) {
