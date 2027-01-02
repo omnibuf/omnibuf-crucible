@@ -31,13 +31,19 @@ import (
 
 const defaultSHADirPath = "/opt/crucible/sha"
 
+type adapterWorker struct {
+	adapter *protocol.LocalAdapter
+	cov     *covShm
+}
+
 type adapterPool struct {
-	name     string
-	cohort   string
-	tiers    []string
-	workers  chan *protocol.LocalAdapter
-	all      []*protocol.LocalAdapter
-	inflight sync.WaitGroup
+	name       string
+	cohort     string
+	tiers      []string
+	covTracker *covTracker
+	workers    chan *adapterWorker
+	all        []*adapterWorker
+	inflight   sync.WaitGroup
 }
 
 func newAdapterPool(rc config.RuntimeConfig, tiers []protocol.TestTier) *adapterPool {
@@ -50,24 +56,35 @@ func newAdapterPool(rc config.RuntimeConfig, tiers []protocol.TestTier) *adapter
 		timeout = 2 * time.Second
 	}
 	p := &adapterPool{
-		name:    rc.Name,
-		cohort:  rc.Cohort,
-		tiers:   rc.Tiers,
-		workers: make(chan *protocol.LocalAdapter, size),
-		all:     make([]*protocol.LocalAdapter, 0, size),
+		name:       rc.Name,
+		cohort:     rc.Cohort,
+		tiers:      rc.Tiers,
+		covTracker: newCovTracker(),
+		workers:    make(chan *adapterWorker, size),
+		all:        make([]*adapterWorker, 0, size),
 	}
-	for range size {
-		w := protocol.NewLocalAdapter(protocol.LocalAdapterConfig{
-			Name:     rc.Name,
-			Cohort:   rc.Cohort,
-			Command:  rc.Command,
-			Args:     rc.Args,
-			Workdir:  rc.Workdir,
-			Env:      rc.Env,
-			Tiers:    tiers,
-			Timeout:  timeout,
-			MemoryMB: rc.MemoryMB,
-		})
+	for i := range size {
+		env := append([]string(nil), rc.Env...)
+		cov, err := newCovShm(rc.Name, i)
+		if err != nil {
+			log.Printf("crucible-agent: cov shm init failed for %s[%d]: %v", rc.Name, i, err)
+		} else {
+			env = append(env, cov.EnvVar())
+		}
+		w := &adapterWorker{
+			adapter: protocol.NewLocalAdapter(protocol.LocalAdapterConfig{
+				Name:     rc.Name,
+				Cohort:   rc.Cohort,
+				Command:  rc.Command,
+				Args:     rc.Args,
+				Workdir:  rc.Workdir,
+				Env:      env,
+				Tiers:    tiers,
+				Timeout:  timeout,
+				MemoryMB: rc.MemoryMB,
+			}),
+			cov: cov,
+		}
 		p.all = append(p.all, w)
 		p.workers <- w
 	}
@@ -86,7 +103,12 @@ func (p *adapterPool) Execute(ctx context.Context, req *protocol.ConformanceRequ
 	select {
 	case w := <-p.workers:
 		defer func() { p.workers <- w }()
-		return w.Execute(ctx, req)
+		w.cov.Reset()
+		res, err := w.adapter.Execute(ctx, req)
+		if res != nil {
+			res.NewCovEdges = p.covTracker.DiffAndRecord(w.cov)
+		}
+		return res, err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -106,7 +128,8 @@ func (p *adapterPool) ExecuteBatch(ctx context.Context, reqs []*protocol.Conform
 			if perReqTimeout > 0 {
 				reqCtx, cancel = context.WithTimeout(ctx, perReqTimeout)
 			}
-			res, err := w.Execute(reqCtx, req)
+			w.cov.Reset()
+			res, err := w.adapter.Execute(reqCtx, req)
 			if cancel != nil {
 				cancel()
 			}
@@ -119,6 +142,7 @@ func (p *adapterPool) ExecuteBatch(ctx context.Context, reqs []*protocol.Conform
 				})
 				continue
 			}
+			res.NewCovEdges = p.covTracker.DiffAndRecord(w.cov)
 			if len(res.Stderr) > 2048 {
 				res.Stderr = res.Stderr[len(res.Stderr)-2048:]
 			}
@@ -138,7 +162,7 @@ func (p *adapterPool) Stats() protocol.AdapterStats {
 	agg.Healthy = true
 	var sumLat int64
 	for _, w := range p.all {
-		st := w.Stats()
+		st := w.adapter.Stats()
 		agg.ExecCount += st.ExecCount
 		agg.CrashCount += st.CrashCount
 		agg.TimeoutCnt += st.TimeoutCnt
@@ -162,7 +186,8 @@ func (p *adapterPool) Stats() protocol.AdapterStats {
 
 func (p *adapterPool) Close() {
 	for _, w := range p.all {
-		_ = w.Close()
+		_ = w.adapter.Close()
+		_ = w.cov.Close()
 	}
 }
 
@@ -613,6 +638,9 @@ func (s *AgentServer) handleExec(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("X-Crucible-Duration-Us", strconv.FormatInt(res.Duration.Microseconds(), 10))
+	if res.NewCovEdges > 0 {
+		w.Header().Set("X-Crucible-New-Cov-Edges", strconv.Itoa(res.NewCovEdges))
+	}
 	if res.Stderr != "" {
 		trimmed := res.Stderr
 		if len(trimmed) > 2048 {

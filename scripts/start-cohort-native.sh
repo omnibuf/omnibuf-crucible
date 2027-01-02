@@ -58,6 +58,8 @@ build_go() {
   record_sha go omnibuf-go
 }
 
+COV_LIB="/usr/local/lib/libcrucible_cov.a"
+
 build_rs() {
   [ -d "$REPOS/omnibuf-rs/crates/conformance-rs" ] || return 1
   echo "[native] Building conformance-rs..."
@@ -65,7 +67,16 @@ build_rs() {
     rm -rf /tmp/work-rs
     cp -a "$REPOS/omnibuf-rs" /tmp/work-rs
     cd /tmp/work-rs
-    cargo build --release --bin conformance-rs --target-dir /tmp/rs-target
+    if [ -f "$COV_LIB" ]; then
+      if ! RUSTFLAGS="-C passes=sancov-module -C llvm-args=-sanitizer-coverage-level=3 -C llvm-args=-sanitizer-coverage-trace-pc-guard -C link-arg=${COV_LIB}" \
+        cargo build --release --bin conformance-rs --target-dir /tmp/rs-target; then
+        echo "[native] WARN: conformance-rs trace-pc-guard build failed; falling back to uninstrumented build"
+        rm -rf /tmp/rs-target
+        cargo build --release --bin conformance-rs --target-dir /tmp/rs-target
+      fi
+    else
+      cargo build --release --bin conformance-rs --target-dir /tmp/rs-target
+    fi
     cp /tmp/rs-target/release/conformance-rs "$OUT/.conformance-rs.tmp"
     mv -f "$OUT/.conformance-rs.tmp" "$OUT/conformance-rs"
   ) || { rm -f "$OUT/.conformance-rs.tmp"; return 1; }
@@ -76,8 +87,20 @@ build_cpp() {
   [ -d "$REPOS/omnibuf-cpp" ] || return 1
   echo "[native] Building conformance-cpp (release)..."
   (
-    cmake -S "$REPOS/omnibuf-cpp" -B /tmp/cpp-build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
-    cmake --build /tmp/cpp-build --target conformance-cpp
+    if [ -f "$COV_LIB" ]; then
+      if ! (cmake -S "$REPOS/omnibuf-cpp" -B /tmp/cpp-build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_CXX_FLAGS="-fsanitize-coverage=trace-pc-guard" \
+          -DCMAKE_EXE_LINKER_FLAGS="${COV_LIB}" && \
+          cmake --build /tmp/cpp-build --target conformance-cpp); then
+        echo "[native] WARN: conformance-cpp trace-pc-guard build failed; falling back to uninstrumented build"
+        rm -rf /tmp/cpp-build
+        cmake -S "$REPOS/omnibuf-cpp" -B /tmp/cpp-build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+        cmake --build /tmp/cpp-build --target conformance-cpp
+      fi
+    else
+      cmake -S "$REPOS/omnibuf-cpp" -B /tmp/cpp-build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+      cmake --build /tmp/cpp-build --target conformance-cpp
+    fi
     cp /tmp/cpp-build/conformance-cpp "$OUT/.conformance-cpp.tmp"
     mv -f "$OUT/.conformance-cpp.tmp" "$OUT/conformance-cpp"
   ) || { rm -f "$OUT/.conformance-cpp.tmp"; return 1; }
@@ -102,8 +125,20 @@ build_gamemaker() {
   [ -d "$REPOS/omnibuf-gamemaker" ] || return 1
   echo "[native] Building conformance-gm (release)..."
   (
-    cmake -S "$REPOS/omnibuf-gamemaker" -B /tmp/gm-build -G Ninja -DCMAKE_BUILD_TYPE=Release
-    cmake --build /tmp/gm-build --target conformance-gm
+    if [ -f "$COV_LIB" ]; then
+      if ! (cmake -S "$REPOS/omnibuf-gamemaker" -B /tmp/gm-build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_C_FLAGS="-fsanitize-coverage=trace-pc-guard" \
+          -DCMAKE_EXE_LINKER_FLAGS="${COV_LIB}" && \
+          cmake --build /tmp/gm-build --target conformance-gm); then
+        echo "[native] WARN: conformance-gm trace-pc-guard build failed; falling back to uninstrumented build"
+        rm -rf /tmp/gm-build
+        cmake -S "$REPOS/omnibuf-gamemaker" -B /tmp/gm-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        cmake --build /tmp/gm-build --target conformance-gm
+      fi
+    else
+      cmake -S "$REPOS/omnibuf-gamemaker" -B /tmp/gm-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      cmake --build /tmp/gm-build --target conformance-gm
+    fi
     cp /tmp/gm-build/conformance-gm "$OUT/.conformance-gm.tmp"
     mv -f "$OUT/.conformance-gm.tmp" "$OUT/conformance-gm"
   ) || { rm -f "$OUT/.conformance-gm.tmp"; return 1; }
@@ -128,8 +163,20 @@ build_unreal() {
   [ -d "$REPOS/omnibuf-unreal" ] || return 1
   echo "[native] Building conformance-unreal..."
   (
-    cmake -S "$REPOS/omnibuf-unreal" -B /tmp/unreal-build -G Ninja -DCMAKE_BUILD_TYPE=Release
-    cmake --build /tmp/unreal-build --target conformance_unreal
+    if [ -f "$COV_LIB" ]; then
+      if ! (cmake -S "$REPOS/omnibuf-unreal" -B /tmp/unreal-build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_CXX_FLAGS="-fsanitize-coverage=trace-pc-guard" \
+          -DCMAKE_EXE_LINKER_FLAGS="${COV_LIB}" && \
+          cmake --build /tmp/unreal-build --target conformance_unreal); then
+        echo "[native] WARN: conformance-unreal trace-pc-guard build failed; falling back to uninstrumented build"
+        rm -rf /tmp/unreal-build
+        cmake -S "$REPOS/omnibuf-unreal" -B /tmp/unreal-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        cmake --build /tmp/unreal-build --target conformance_unreal
+      fi
+    else
+      cmake -S "$REPOS/omnibuf-unreal" -B /tmp/unreal-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      cmake --build /tmp/unreal-build --target conformance_unreal
+    fi
     cp /tmp/unreal-build/conformance_unreal "$OUT/.conformance-unreal.tmp"
     mv -f "$OUT/.conformance-unreal.tmp" "$OUT/conformance-unreal"
   ) || { rm -f "$OUT/.conformance-unreal.tmp"; return 1; }

@@ -713,8 +713,12 @@ function renderStatus(st) {
     esc(`mode=${st.mode || "init"} | uptime=${st.uptime_sec || 0}s | updated ${ageSec !== null ? ageSec + "s ago" : "-"}${liveDelta}`);
 
   const m = st.last_matrix || {};
+  const r0Branches = Number(r0.code_branches || 0);
+  const r0Sub = r0Branches > 0
+    ? `${fmtNum(r0.total_execs)} total / ${fmtNum(r0Branches)} branches`
+    : `${fmtNum(r0.total_execs)} total / ${fmtNum(r0.unique_edges)} edges`;
   const kpis = [
-    { label: "Ring 0 Exec/s", value: (r0.execs_per_sec || 0).toFixed(0), sub: `${fmtNum(r0.total_execs)} total / ${fmtNum(r0.unique_edges)} edges` },
+    { label: "Ring 0 Exec/s", value: (r0.execs_per_sec || 0).toFixed(0), sub: r0Sub },
     { label: "Fleet Exec/s", value: (st.execs_per_sec || 0).toFixed(1), sub: `${fmtNum(st.total_adapter_execs)} adapter calls` },
     { label: "Active Runtimes", value: fmtNum(st.active_runtimes), sub: `${(st.skipped_runtimes || []).length} skipped` },
     { label: "Open Findings", value: fmtNum(st.open_findings), sub: st.open_findings > 0 ? "triage required" : "all consensus clean" },
@@ -1061,7 +1065,10 @@ function updateRingsViz(st, r2) {
   const flow01 = document.getElementById("viz-flow-01");
   if (flow01) {
     const pending = Number(st.frontier_pending || 0);
-    flow01.textContent = "novel edges \u2192 " + fmtNum(pending) + " queued";
+    const branches = st.ring0 ? Number(st.ring0.code_branches || 0) : 0;
+    flow01.textContent = branches > 0
+      ? fmtNum(branches) + " branches \u2192 " + fmtNum(pending) + " queued"
+      : "novel edges \u2192 " + fmtNum(pending) + " queued";
   }
 
   const r1El = document.getElementById("viz-funnel-r1");

@@ -129,6 +129,7 @@ func main() {
 		totalExecs      atomic.Uint64
 		frontierEmitted atomic.Uint64
 		localFindings   atomic.Uint64
+		codeBranches    atomic.Uint64
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -157,7 +158,7 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				writeRing0Status(statusPath, start, *workers, &totalExecs, &frontierEmitted, &localFindings, &poolMu, &pool, &edgeMu, seenEdges, targetNames)
+				writeRing0Status(statusPath, start, *workers, &totalExecs, &frontierEmitted, &localFindings, &codeBranches, &poolMu, &pool, &edgeMu, seenEdges, targetNames)
 			}
 		}
 	}()
@@ -208,12 +209,20 @@ func main() {
 
 		for i, item := range items {
 			results := make([]*protocol.ExecResult, 0, len(blindAdapters))
+			newCodeBranches := 0
 			for aIdx := range blindAdapters {
 				if i < len(perAdapter[aIdx]) && perAdapter[aIdx][i] != nil {
-					results = append(results, perAdapter[aIdx][i])
+					r := perAdapter[aIdx][i]
+					results = append(results, r)
+					if r.NewCovEdges > 0 {
+						newCodeBranches += r.NewCovEdges
+					}
 				}
 			}
-			interesting := item.isNewEdge
+			if newCodeBranches > 0 {
+				codeBranches.Add(uint64(newCodeBranches))
+			}
+			interesting := item.isNewEdge || newCodeBranches > 0
 			if cand := oracle.CompareTier(item.req, "Ring0_"+item.campaign, results); cand != nil {
 				localFindings.Add(1)
 				interesting = true
@@ -338,16 +347,16 @@ func main() {
 	}
 
 	wg.Wait()
-	writeRing0Status(statusPath, start, *workers, &totalExecs, &frontierEmitted, &localFindings, &poolMu, &pool, &edgeMu, seenEdges, targetNames)
-	log.Printf("crucible-ring0 stopped cleanly (execs=%d, frontier_emitted=%d, edges=%d)",
-		totalExecs.Load(), frontierEmitted.Load(), len(seenEdges))
+	writeRing0Status(statusPath, start, *workers, &totalExecs, &frontierEmitted, &localFindings, &codeBranches, &poolMu, &pool, &edgeMu, seenEdges, targetNames)
+	log.Printf("crucible-ring0 stopped cleanly (execs=%d, frontier_emitted=%d, edges=%d, code_branches=%d)",
+		totalExecs.Load(), frontierEmitted.Load(), len(seenEdges), codeBranches.Load())
 }
 
 func writeRing0Status(
 	path string,
 	start time.Time,
 	workers int,
-	totalExecs, frontierEmitted, localFindings *atomic.Uint64,
+	totalExecs, frontierEmitted, localFindings, codeBranches *atomic.Uint64,
 	poolMu *sync.RWMutex,
 	pool *[][]byte,
 	edgeMu *sync.Mutex,
@@ -375,6 +384,7 @@ func writeRing0Status(
 		CorpusSize:      cSize,
 		FrontierEmitted: frontierEmitted.Load(),
 		UniqueEdges:     edges,
+		CodeBranches:    codeBranches.Load(),
 		LocalFindings:   localFindings.Load(),
 		ActiveTargets:   targets,
 	})

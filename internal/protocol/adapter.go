@@ -24,8 +24,9 @@ type ExecResult struct {
 	TimedOut   bool                 `json:"timed_out,omitempty"`
 	ExitCode   int                  `json:"exit_code,omitempty"`
 	Signal     string               `json:"signal,omitempty"`
-	Stderr     string               `json:"stderr,omitempty"`
-	TransportE string               `json:"transport_error,omitempty"`
+	Stderr      string `json:"stderr,omitempty"`
+	TransportE  string `json:"transport_error,omitempty"`
+	NewCovEdges int    `json:"new_cov_edges,omitempty"`
 }
 
 // AdapterStats summarizes live health and execution counters for an adapter.

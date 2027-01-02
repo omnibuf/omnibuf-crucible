@@ -143,6 +143,7 @@ func (r *RemoteAdapter) Execute(ctx context.Context, req *ConformanceRequest) (*
 	crashed := strings.EqualFold(httpResp.Header.Get("X-Crucible-Crashed"), "true")
 	timedOut := strings.EqualFold(httpResp.Header.Get("X-Crucible-Timed-Out"), "true")
 	exitCode, _ := strconv.Atoi(httpResp.Header.Get("X-Crucible-Exit-Code"))
+	newCovEdges, _ := strconv.Atoi(httpResp.Header.Get("X-Crucible-New-Cov-Edges"))
 	sig := httpResp.Header.Get("X-Crucible-Signal")
 	transportErr := httpResp.Header.Get("X-Crucible-Error")
 	stderr := ""
@@ -188,11 +189,12 @@ func (r *RemoteAdapter) Execute(ctx context.Context, req *ConformanceRequest) (*
 	r.mu.Unlock()
 
 	return &ExecResult{
-		Runtime:  r.cfg.Name,
-		Cohort:   r.cfg.Cohort,
-		Response: &resp,
-		Duration: dur,
-		Stderr:   stderr,
+		Runtime:     r.cfg.Name,
+		Cohort:      r.cfg.Cohort,
+		Response:    &resp,
+		Duration:    dur,
+		Stderr:      stderr,
+		NewCovEdges: newCovEdges,
 	}, nil
 }
 

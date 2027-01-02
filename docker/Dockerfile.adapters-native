@@ -33,6 +33,12 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --pr
 RUN curl -fsSL https://mise.run | sh && \
     /root/.local/bin/mise use -g zig@0.17.1 github:anomalyco/blood@0.0.28
 
+# Shared-memory LLVM trace-pc-guard coverage runtime for native adapters
+COPY docker/crucible_cov.c /tmp/crucible_cov.c
+RUN clang -O2 -fPIC -c /tmp/crucible_cov.c -o /tmp/crucible_cov.o && \
+    ar rcs /usr/local/lib/libcrucible_cov.a /tmp/crucible_cov.o && \
+    rm -f /tmp/crucible_cov.c /tmp/crucible_cov.o
+
 COPY --from=agent-builder /out/crucible-agent /usr/local/bin/crucible-agent
 COPY scripts/start-cohort-native.sh /usr/local/bin/start-cohort.sh
 RUN chmod +x /usr/local/bin/start-cohort.sh && mkdir -p /opt/crucible/adapters

@@ -20,6 +20,7 @@ type Ring0Status struct {
 	CorpusSize      int       `json:"corpus_size"`
 	FrontierEmitted uint64    `json:"frontier_emitted"`
 	UniqueEdges     int       `json:"unique_edges"`
+	CodeBranches    uint64    `json:"code_branches,omitempty"`
 	LocalFindings   uint64    `json:"local_findings"`
 	ActiveTargets   []string  `json:"active_targets,omitempty"`
 }
