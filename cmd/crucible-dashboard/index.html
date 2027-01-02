@@ -364,7 +364,7 @@
   .empty { color: var(--muted); padding: 18px 0; text-align: center; }
   .ring-kv {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    grid-template-columns: repeat(2, 1fr);
     gap: 10px;
     margin: 10px 0 12px;
   }
@@ -907,7 +907,7 @@ function renderRing1(st) {
   const mxEl = document.getElementById("ring1-matrix-meta");
   if (mxEl) {
     if (st.last_matrix && st.last_matrix.last_run_at) {
-      mxEl.textContent = "Last cross-encoder matrix: " + fmtNum(st.last_matrix.passed_checks) + "/" + fmtNum(st.last_matrix.total_pair_checks) + " checks (" + st.last_matrix.duration_ms + "ms, " + fmtAgo(st.last_matrix.last_run_at) + ")";
+      mxEl.textContent = "Last cross-encoder matrix: " + fmtNum(st.last_matrix.passed_checks) + " passed, " + fmtNum(st.last_matrix.failed_checks) + " failed (" + st.last_matrix.duration_ms + "ms, " + fmtAgo(st.last_matrix.last_run_at) + ")";
     } else {
       mxEl.textContent = "Last cross-encoder matrix: waiting for first hourly matrix";
     }
