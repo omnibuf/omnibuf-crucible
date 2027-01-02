@@ -87,6 +87,16 @@ func main() {
 		cfile = corpus.BuiltinFallback()
 	}
 	seeds := cfile.ToSeeds()
+	for _, adv := range mutator.GenerateAdversarialSuite() {
+		seeds = append(seeds, corpus.Seed{
+			Name:        "adv/" + adv.Name,
+			Schema:      adv.Schema,
+			MessageType: adv.MessageType,
+			Tiers:       adv.Tiers,
+			Valid:       adv.ExpectValid,
+			Payload:     adv.Payload,
+		})
+	}
 	dict := mutator.LoadDictionary(*dictPath)
 	rawMut := mutator.NewRawMutator(dict)
 	astGen := mutator.NewASTGenerator()
