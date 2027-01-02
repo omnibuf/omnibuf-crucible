@@ -62,29 +62,6 @@ docker compose ps
 curl -s http://localhost:8787/api/status | jq .
 ```
 
-## Deploying to `/home/kevin/stacks/omnibuf-crucible` on `ditto`
-
-The Compose layout is designed to live directly under `/home/kevin/stacks/omnibuf-crucible` on `ditto`:
-
-- `OMNIBUF_REPOS_DIR` defaults to `./repos`, so `scripts/sync-repos.sh` clones and fast-forward pulls all `omnibuf-*` repos into `/home/kevin/stacks/omnibuf-crucible/repos` automatically.
-- All persistent data stays relative inside `./state` and `./config`.
-- The dashboard binds `${DASHBOARD_BIND:-0.0.0.0}:${DASHBOARD_PORT:-8787}:8787`, making it reachable immediately at `http://ditto:8787` on the local LAN. Set `DASHBOARD_BIND` in `.env` to a Tailscale IP or `127.0.0.1` to restrict access further.
-
-Deploy from a workstation with SSH access to `ditto`:
-
-```bash
-just deploy-ditto
-```
-
-Or initialize directly on `ditto`:
-
-```bash
-cd /home/kevin/stacks/omnibuf-crucible
-cp -n .env.example .env
-./scripts/sync-repos.sh
-docker compose up -d --build
-```
-
 ## Local Workstation Mode
 
 Run a self-contained differential fuzzing, adversarial sweep, and `N x N` cross-encoder smoke cycle against whichever sibling `../omnibuf-*` conformance binaries exist locally:

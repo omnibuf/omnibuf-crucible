@@ -55,6 +55,13 @@ type Adapter interface {
 	Close() error
 }
 
+// BatchAdapter is an optional extension implemented by adapters that can
+// execute multiple ConformanceRequests in a single round-trip.
+type BatchAdapter interface {
+	Adapter
+	ExecuteBatch(ctx context.Context, reqs []*ConformanceRequest) ([]*ExecResult, error)
+}
+
 // LocalAdapterConfig configures a persistent local subprocess adapter.
 type LocalAdapterConfig struct {
 	Name      string

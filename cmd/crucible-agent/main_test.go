@@ -370,3 +370,215 @@ optional = true
 		t.Fatalf("unexpected cohort reload response: %+v", allRR)
 	}
 }
+
+func TestAgentWorkerPoolOverrideAndParallelExec(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+
+	cfg := &config.FleetConfig{
+		Runtimes: []config.RuntimeConfig{
+			{
+				Name:      "helper",
+				Cohort:    "native",
+				Transport: "local",
+				Command:   exe,
+				Args:      []string{"-test.run=^TestHelperAdapterProcess$"},
+				Env:       []string{"CRUCIBLE_TEST_HELPER=1"},
+				Tiers:     []string{"blind", "struct"},
+				TimeoutMS: 2000,
+				PoolSize:  1,
+				Enabled:   true,
+			},
+		},
+	}
+
+	// Verify CRUCIBLE_POOL_SIZE env var overrides PoolSize=1.
+	t.Setenv("CRUCIBLE_POOL_SIZE", "3")
+	agent, err := NewAgentServer(cfg, "native")
+	if err != nil {
+		t.Fatalf("NewAgentServer: %v", err)
+	}
+	defer agent.Close()
+
+	agent.mu.RLock()
+	poolLen := len(agent.pools["helper"].all)
+	agent.mu.RUnlock()
+	if poolLen != 3 {
+		t.Fatalf("expected pool size 3 from CRUCIBLE_POOL_SIZE, got %d", poolLen)
+	}
+
+	ts := httptest.NewServer(agent.Handler())
+	defer ts.Close()
+
+	remote := protocol.NewRemoteAdapter(protocol.RemoteAdapterConfig{
+		Name:     "helper",
+		Cohort:   "native",
+		Endpoint: ts.URL + "/exec/helper",
+		Tiers:    []protocol.TestTier{protocol.TestTierBlind},
+		Timeout:  3 * time.Second,
+	})
+	defer remote.Close()
+
+	var wg sync.WaitGroup
+	var errCnt atomic.Int64
+	for i := range 12 {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			res, execErr := remote.Execute(context.Background(), &protocol.ConformanceRequest{
+				TestName:              fmt.Sprintf("pool/parallel/%d", idx),
+				MessageType:           "TestAllTypes",
+				Tier:                  uint32(protocol.TestTierBlind),
+				RequestedOutputFormat: uint32(protocol.WireFormatJSON),
+				OmniBufPayload:        []byte{0x21, byte(idx)},
+			})
+			if execErr != nil || res == nil || res.Crashed || res.TimedOut || res.Response == nil {
+				errCnt.Add(1)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if errCnt.Load() != 0 {
+		t.Fatalf("expected 0 errors across parallel pool requests, got %d", errCnt.Load())
+	}
+
+	// Verify POST /reload/helper preserves pool size override (3 workers).
+	reloadResp, err := http.Post(ts.URL+"/reload/helper", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST /reload/helper: %v", err)
+	}
+	_ = reloadResp.Body.Close()
+	if reloadResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /reload/helper status=%d", reloadResp.StatusCode)
+	}
+
+	agent.mu.RLock()
+	reloadedPoolLen := len(agent.pools["helper"].all)
+	agent.mu.RUnlock()
+	if reloadedPoolLen != 3 {
+		t.Fatalf("expected pool size 3 after reload, got %d", reloadedPoolLen)
+	}
+}
+
+func TestAgentExecBatchEndToEnd(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+
+	cfg := &config.FleetConfig{
+		Runtimes: []config.RuntimeConfig{
+			{
+				Name:      "helper",
+				Cohort:    "native",
+				Transport: "local",
+				Command:   exe,
+				Args:      []string{"-test.run=^TestHelperAdapterProcess$"},
+				Env:       []string{"CRUCIBLE_TEST_HELPER=1"},
+				Tiers:     []string{"blind", "struct"},
+				TimeoutMS: 2000,
+				PoolSize:  1,
+				Enabled:   true,
+			},
+		},
+	}
+
+	agent, err := NewAgentServerWithPoolSize(cfg, "native", 3)
+	if err != nil {
+		t.Fatalf("NewAgentServerWithPoolSize: %v", err)
+	}
+	defer agent.Close()
+
+	ts := httptest.NewServer(agent.Handler())
+	defer ts.Close()
+
+	remote := protocol.NewRemoteAdapter(protocol.RemoteAdapterConfig{
+		Name:     "helper",
+		Cohort:   "native",
+		Endpoint: ts.URL + "/exec/helper",
+		Tiers:    []protocol.TestTier{protocol.TestTierBlind},
+		Timeout:  3 * time.Second,
+	})
+	defer remote.Close()
+
+	// Empty batch should succeed cleanly.
+	emptyRes, err := remote.ExecuteBatch(context.Background(), nil)
+	if err != nil || len(emptyRes) != 0 {
+		t.Fatalf("empty ExecuteBatch: err=%v len=%d", err, len(emptyRes))
+	}
+
+	// Single batch of 32 requests.
+	const batchN = 32
+	reqs := make([]*protocol.ConformanceRequest, batchN)
+	for i := range batchN {
+		reqs[i] = &protocol.ConformanceRequest{
+			TestName:              fmt.Sprintf("batch/%d", i),
+			MessageType:           "TestAllTypes",
+			Tier:                  uint32(protocol.TestTierBlind),
+			RequestedOutputFormat: uint32(protocol.WireFormatJSON),
+			OmniBufPayload:        []byte{0x21, byte(i)},
+		}
+	}
+
+	results, err := remote.ExecuteBatch(context.Background(), reqs)
+	if err != nil {
+		t.Fatalf("remote.ExecuteBatch: %v", err)
+	}
+	if len(results) != batchN {
+		t.Fatalf("expected %d results, got %d", batchN, len(results))
+	}
+	for i, res := range results {
+		if res == nil || res.Crashed || res.TimedOut || res.Response == nil {
+			t.Fatalf("batch item %d failed: %+v", i, res)
+		}
+		if res.Response.JSONPayload != `{"helper":"ok"}` {
+			t.Fatalf("batch item %d unexpected JSONPayload: %q", i, res.Response.JSONPayload)
+		}
+		if len(res.Response.OmniBufPayload) != 2 || res.Response.OmniBufPayload[1] != byte(i) {
+			t.Fatalf("batch item %d payload mismatch: %x", i, res.Response.OmniBufPayload)
+		}
+	}
+	if st := remote.Stats(); st.ExecCount != batchN {
+		t.Fatalf("expected ExecCount=%d, got %d", batchN, st.ExecCount)
+	}
+
+	// Concurrent ExecuteBatch calls across 4 goroutines hitting the 3-worker pool.
+	var wg sync.WaitGroup
+	var errCnt atomic.Int64
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, bErr := remote.ExecuteBatch(context.Background(), reqs[:8])
+			if bErr != nil || len(res) != 8 {
+				errCnt.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if errCnt.Load() != 0 {
+		t.Fatalf("expected 0 errors across concurrent ExecuteBatch calls, got %d", errCnt.Load())
+	}
+
+	// Verify 404 fallback when remote server only supports /exec/<name>.
+	legacyMux := http.NewServeMux()
+	legacyMux.HandleFunc("/exec/", agent.handleExec)
+	legacyTS := httptest.NewServer(legacyMux)
+	defer legacyTS.Close()
+
+	legacyRemote := protocol.NewRemoteAdapter(protocol.RemoteAdapterConfig{
+		Name:     "helper",
+		Cohort:   "native",
+		Endpoint: legacyTS.URL + "/exec/helper",
+		Tiers:    []protocol.TestTier{protocol.TestTierBlind},
+		Timeout:  3 * time.Second,
+	})
+	defer legacyRemote.Close()
+
+	fbRes, err := legacyRemote.ExecuteBatch(context.Background(), reqs[:4])
+	if err != nil || len(fbRes) != 4 {
+		t.Fatalf("expected fallback to succeed with 4 results, got err=%v len=%d", err, len(fbRes))
+	}
+}

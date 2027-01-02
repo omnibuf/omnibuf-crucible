@@ -47,6 +47,7 @@ func main() {
 	dictPath := flag.String("dict", "dict/omnibuf.dict", "path to OmniBuf wire dictionary")
 	corpusPath := flag.String("corpus", "", "optional conformance_corpus.json override")
 	workers := flag.Int("workers", 4, "number of concurrent Ring 0 fuzzing goroutines")
+	batchSize := flag.Int("batch-size", 32, "number of differential requests per HTTP batch round-trip")
 	cohort := flag.String("cohort", "native", "target cohort for fast Ring 0 differential checks")
 	duration := flag.Duration("duration", 0, "optional run duration (0 = run forever)")
 	maxFrontier := flag.Int("max-frontier", 512, "cap on pending frontier files before throttling")
@@ -70,11 +71,19 @@ func main() {
 		}
 	}()
 
+	if *batchSize <= 0 {
+		*batchSize = 1
+	}
+
+	var blindAdapters []protocol.Adapter
 	var targetNames []string
 	for _, a := range adapters {
 		targetNames = append(targetNames, a.Name())
+		if a.SupportsTier(protocol.TestTierBlind) {
+			blindAdapters = append(blindAdapters, a)
+		}
 	}
-	log.Printf("crucible-ring0 starting (workers=%d, native_targets=%v, skipped=%v)", *workers, targetNames, skipped)
+	log.Printf("crucible-ring0 starting (workers=%d, batch_size=%d, native_targets=%v, skipped=%v)", *workers, *batchSize, targetNames, skipped)
 
 	pendingDir := filepath.Join(*stateDir, "frontier", "pending")
 	if err := os.MkdirAll(pendingDir, 0o755); err != nil {
@@ -153,12 +162,93 @@ func main() {
 		}
 	}()
 
+	type batchItem struct {
+		req        *protocol.ConformanceRequest
+		candidate  []byte
+		campaign   string
+		schema     string
+		edgeSig    string
+		validWire  bool
+		spliceTest bool
+		isNewEdge  bool
+	}
+
+	flushBatch := func(items []batchItem) {
+		if len(items) == 0 {
+			return
+		}
+		reqs := make([]*protocol.ConformanceRequest, len(items))
+		for i := range items {
+			reqs[i] = items[i].req
+		}
+
+		// Execute the batch across all eligible adapters in parallel.
+		perAdapter := make([][]*protocol.ExecResult, len(blindAdapters))
+		var bwg sync.WaitGroup
+		for aIdx, ad := range blindAdapters {
+			bwg.Add(1)
+			go func(idx int, adapter protocol.Adapter) {
+				defer bwg.Done()
+				if ba, ok := adapter.(protocol.BatchAdapter); ok {
+					if res, err := ba.ExecuteBatch(ctx, reqs); err == nil {
+						perAdapter[idx] = res
+					}
+					return
+				}
+				res := make([]*protocol.ExecResult, len(reqs))
+				for rIdx, req := range reqs {
+					if r, err := adapter.Execute(ctx, req); err == nil {
+						res[rIdx] = r
+					}
+				}
+				perAdapter[idx] = res
+			}(aIdx, ad)
+		}
+		bwg.Wait()
+
+		for i, item := range items {
+			results := make([]*protocol.ExecResult, 0, len(blindAdapters))
+			for aIdx := range blindAdapters {
+				if i < len(perAdapter[aIdx]) && perAdapter[aIdx][i] != nil {
+					results = append(results, perAdapter[aIdx][i])
+				}
+			}
+			interesting := item.isNewEdge
+			if cand := oracle.CompareTier(item.req, "Ring0_"+item.campaign, results); cand != nil {
+				localFindings.Add(1)
+				interesting = true
+			}
+			if interesting {
+				poolMu.Lock()
+				if len(pool) < 4096 {
+					pool = append(pool, append([]byte(nil), item.candidate...))
+				}
+				poolMu.Unlock()
+
+				emitFrontier(pendingDir, *maxFrontier, &edgeMu, seenFrontier, &frontierEmitted, item.candidate, FrontierMeta{
+					Campaign:    item.campaign,
+					Schema:      item.schema,
+					MessageType: corpus.CanonicalMessageType(item.schema),
+					EdgeSig:     item.edgeSig,
+					ValidWire:   item.validWire,
+					SpliceTest:  item.spliceTest,
+				})
+			}
+		}
+	}
+
 	var wg sync.WaitGroup
 	for wID := range *workers {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
 			rng := rand.New(rand.NewPCG(uint64(time.Now().UnixNano())^uint64(id*7919), uint64(id+1337)))
+			pending := make([]batchItem, 0, *batchSize)
+			defer func() {
+				if len(pending) > 0 && ctx.Err() == nil {
+					flushBatch(pending)
+				}
+			}()
 			for ctx.Err() == nil {
 				campaign := "raw_byte"
 				schema := "TestAllTypes"
@@ -193,7 +283,7 @@ func main() {
 					spliceTest = true
 				}
 
-				totalExecs.Add(1)
+				execNum := totalExecs.Add(1)
 				valErr := wire.ValidatePacket(candidate)
 				edgeSig := structuralEdgeSignature(candidate, valErr)
 
@@ -205,8 +295,7 @@ func main() {
 				edgeMu.Unlock()
 
 				// Differential native check on every new structural edge or sampled fast path
-				interesting := isNewEdge
-				if len(adapters) >= 2 && (isNewEdge || totalExecs.Load()%64 == 0) {
+				if len(blindAdapters) >= 2 && (isNewEdge || execNum%64 == 0) {
 					req := &protocol.ConformanceRequest{
 						TestName:              fmt.Sprintf("ring0/%s", campaign),
 						MessageType:           corpus.CanonicalMessageType(schema),
@@ -214,22 +303,21 @@ func main() {
 						RequestedOutputFormat: uint32(protocol.WireFormatJSON),
 						OmniBufPayload:        candidate,
 					}
-					results := make([]*protocol.ExecResult, 0, len(adapters))
-					for _, ad := range adapters {
-						if !ad.SupportsTier(protocol.TestTierBlind) {
-							continue
-						}
-						if res, err := ad.Execute(ctx, req); err == nil && res != nil {
-							results = append(results, res)
-						}
+					pending = append(pending, batchItem{
+						req:        req,
+						candidate:  candidate,
+						campaign:   campaign,
+						schema:     schema,
+						edgeSig:    edgeSig,
+						validWire:  valErr == nil,
+						spliceTest: spliceTest,
+						isNewEdge:  isNewEdge,
+					})
+					if len(pending) >= *batchSize {
+						flushBatch(pending)
+						pending = pending[:0]
 					}
-					if cand := oracle.CompareTier(req, "Ring0_"+campaign, results); cand != nil {
-						localFindings.Add(1)
-						interesting = true
-					}
-				}
-
-				if interesting {
+				} else if isNewEdge {
 					poolMu.Lock()
 					if len(pool) < 4096 {
 						pool = append(pool, append([]byte(nil), candidate...))

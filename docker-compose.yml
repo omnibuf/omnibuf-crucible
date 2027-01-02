@@ -1,5 +1,4 @@
 # OmniBuf Crucible 24/7 Continuous Fuzzing & Differential Testing Stack
-# Designed to live cleanly at /home/kevin/stacks/omnibuf-crucible on ditto.
 
 services:
   adapters-native:
@@ -12,6 +11,7 @@ services:
     mem_limit: "${ADAPTERS_NATIVE_MEM_LIMIT:-4096m}"
     environment:
       - CRUCIBLE_COHORT=native
+      - CRUCIBLE_POOL_SIZE=${ADAPTERS_NATIVE_POOL_SIZE:-3}
       - OMNIBUF_REPOS_DIR=/repos
       - SYNC_INTERVAL=${SYNC_INTERVAL:-30m}
       - REBUILD_CHECK_SECONDS=${REBUILD_CHECK_SECONDS:-300}
@@ -39,6 +39,7 @@ services:
     mem_limit: "${ADAPTERS_JVM_DOTNET_MEM_LIMIT:-3072m}"
     environment:
       - CRUCIBLE_COHORT=jvm-dotnet
+      - CRUCIBLE_POOL_SIZE=${ADAPTERS_JVM_DOTNET_POOL_SIZE:-2}
       - OMNIBUF_REPOS_DIR=/repos
       - REBUILD_CHECK_SECONDS=${REBUILD_CHECK_SECONDS:-300}
     volumes:
@@ -65,6 +66,7 @@ services:
     mem_limit: "${ADAPTERS_SCRIPTING_MEM_LIMIT:-4096m}"
     environment:
       - CRUCIBLE_COHORT=scripting
+      - CRUCIBLE_POOL_SIZE=${ADAPTERS_SCRIPTING_POOL_SIZE:-2}
       - OMNIBUF_REPOS_DIR=/repos
       - REBUILD_CHECK_SECONDS=${REBUILD_CHECK_SECONDS:-300}
     volumes:
@@ -95,6 +97,7 @@ services:
       - --state=/state
       - --dict=/app/dict/omnibuf.dict
       - --workers=${RING0_WORKERS:-8}
+      - --batch-size=${RING0_BATCH_SIZE:-32}
       - --cohort=native
     depends_on:
       adapters-native:

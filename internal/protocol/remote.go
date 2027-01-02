@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -56,7 +57,8 @@ func NewRemoteAdapter(cfg RemoteAdapterConfig) *RemoteAdapter {
 		client: &http.Client{
 			Timeout: cfg.Timeout + time.Second,
 			Transport: &http.Transport{
-				MaxIdleConnsPerHost: 16,
+				MaxIdleConns:        128,
+				MaxIdleConnsPerHost: 64,
 				IdleConnTimeout:     90 * time.Second,
 			},
 		},
@@ -192,6 +194,131 @@ func (r *RemoteAdapter) Execute(ctx context.Context, req *ConformanceRequest) (*
 		Duration: dur,
 		Stderr:   stderr,
 	}, nil
+}
+
+// ExecuteBatch sends a slice of ConformanceRequests in a single HTTP POST to
+// /exec-batch/<runtime> and returns the corresponding ExecResults. If the remote
+// agent does not support /exec-batch/ (404), it falls back to sequential Execute.
+func (r *RemoteAdapter) ExecuteBatch(ctx context.Context, reqs []*ConformanceRequest) ([]*ExecResult, error) {
+	if len(reqs) == 0 {
+		return nil, nil
+	}
+
+	batchEndpoint := r.batchEndpoint()
+	if batchEndpoint == "" {
+		return r.executeBatchFallback(ctx, reqs)
+	}
+
+	payload, err := json.Marshal(reqs)
+	if err != nil {
+		return nil, fmt.Errorf("marshal batch requests: %w", err)
+	}
+
+	batchTimeout := r.cfg.Timeout*time.Duration(len(reqs)) + 2*time.Second
+	if batchTimeout > 60*time.Second {
+		batchTimeout = 60 * time.Second
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, batchTimeout)
+	defer cancel()
+
+	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, batchEndpoint, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("X-Crucible-Timeout-Ms", strconv.FormatInt(r.cfg.Timeout.Milliseconds(), 10))
+
+	// Use a client without the single-request Timeout cap so batchTimeout governs.
+	batchClient := &http.Client{
+		Transport: r.client.Transport,
+	}
+
+	start := time.Now()
+	httpResp, err := batchClient.Do(httpReq)
+	dur := time.Since(start)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		r.recordErr(err.Error(), reqCtx.Err() == context.DeadlineExceeded)
+		return nil, fmt.Errorf("remote agent batch unreachable (%s): %w", r.cfg.Name, err)
+	}
+	defer httpResp.Body.Close()
+
+	if httpResp.StatusCode == http.StatusNotFound {
+		_, _ = io.Copy(io.Discard, httpResp.Body)
+		return r.executeBatchFallback(ctx, reqs)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(httpResp.Body, MaxFrameBytes*4))
+	if err != nil {
+		r.recordErr(err.Error(), false)
+		return nil, fmt.Errorf("read remote batch body (%s): %w", r.cfg.Name, err)
+	}
+
+	if httpResp.StatusCode >= 400 {
+		msg := fmt.Sprintf("agent batch status %d: %s", httpResp.StatusCode, strings.TrimSpace(string(body)))
+		r.recordErr(msg, httpResp.StatusCode == http.StatusGatewayTimeout)
+		return nil, fmt.Errorf("%s", msg)
+	}
+
+	var results []*ExecResult
+	if err := json.Unmarshal(body, &results); err != nil {
+		r.recordErr(err.Error(), false)
+		return nil, fmt.Errorf("decode remote batch response (%s): %w", r.cfg.Name, err)
+	}
+
+	var crashes, timeouts uint64
+	for _, res := range results {
+		if res == nil {
+			continue
+		}
+		if res.Runtime == "" {
+			res.Runtime = r.cfg.Name
+		}
+		if res.Cohort == "" {
+			res.Cohort = r.cfg.Cohort
+		}
+		if res.TimedOut {
+			timeouts++
+		} else if res.Crashed {
+			crashes++
+		}
+	}
+
+	r.mu.Lock()
+	r.execCount += uint64(len(results))
+	r.crashCount += crashes
+	r.timeoutCnt += timeouts
+	r.totalDurUs += dur.Microseconds()
+	r.lastExecAt = start
+	r.consecutive = 0
+	r.mu.Unlock()
+
+	return results, nil
+}
+
+func (r *RemoteAdapter) batchEndpoint() string {
+	idx := strings.Index(r.cfg.Endpoint, "/exec/")
+	if idx < 0 {
+		return ""
+	}
+	return r.cfg.Endpoint[:idx] + "/exec-batch/" + r.cfg.Endpoint[idx+len("/exec/"):]
+}
+
+func (r *RemoteAdapter) executeBatchFallback(ctx context.Context, reqs []*ConformanceRequest) ([]*ExecResult, error) {
+	results := make([]*ExecResult, 0, len(reqs))
+	for _, req := range reqs {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		res, err := r.Execute(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, res)
+	}
+	return results, nil
 }
 
 func (r *RemoteAdapter) recordErr(msg string, timedOut bool) {

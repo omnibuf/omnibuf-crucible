@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -91,6 +92,44 @@ func (p *adapterPool) Execute(ctx context.Context, req *protocol.ConformanceRequ
 	}
 }
 
+func (p *adapterPool) ExecuteBatch(ctx context.Context, reqs []*protocol.ConformanceRequest, perReqTimeout time.Duration) ([]*protocol.ExecResult, error) {
+	select {
+	case w := <-p.workers:
+		defer func() { p.workers <- w }()
+		results := make([]*protocol.ExecResult, 0, len(reqs))
+		for _, req := range reqs {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			reqCtx := ctx
+			var cancel context.CancelFunc
+			if perReqTimeout > 0 {
+				reqCtx, cancel = context.WithTimeout(ctx, perReqTimeout)
+			}
+			res, err := w.Execute(reqCtx, req)
+			if cancel != nil {
+				cancel()
+			}
+			if err != nil {
+				results = append(results, &protocol.ExecResult{
+					Runtime:    p.name,
+					Cohort:     p.cohort,
+					TimedOut:   errors.Is(err, context.DeadlineExceeded),
+					TransportE: err.Error(),
+				})
+				continue
+			}
+			if len(res.Stderr) > 2048 {
+				res.Stderr = res.Stderr[len(res.Stderr)-2048:]
+			}
+			results = append(results, res)
+		}
+		return results, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 func (p *adapterPool) Stats() protocol.AdapterStats {
 	var agg protocol.AdapterStats
 	agg.Name = p.name
@@ -139,11 +178,12 @@ type ReloadResponse struct {
 	Skipped  []string `json:"skipped"`
 }
 
-// AgentServer exposes /health, /adapters, /exec/<adapter>, and /reload[/<adapter>].
+// AgentServer exposes /health, /adapters, /exec/<adapter>, /exec-batch/<adapter>, and /reload[/<adapter>].
 type AgentServer struct {
-	cohort  string
-	cfgPath string
-	shaDir  string
+	cohort           string
+	cfgPath          string
+	shaDir           string
+	poolSizeOverride int
 
 	mu      sync.RWMutex
 	cfg     *config.FleetConfig
@@ -158,29 +198,51 @@ func defaultSHADir() string {
 	return defaultSHADirPath
 }
 
+func defaultPoolSizeOverride() int {
+	if v := strings.TrimSpace(os.Getenv("CRUCIBLE_POOL_SIZE")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 0
+}
+
 // NewAgentServer constructs an AgentServer from a parsed FleetConfig.
 func NewAgentServer(cfg *config.FleetConfig, cohort string) (*AgentServer, error) {
-	pools, skipped, err := buildCohortPools(cfg, cohort)
+	return NewAgentServerWithPoolSize(cfg, cohort, defaultPoolSizeOverride())
+}
+
+// NewAgentServerWithPoolSize constructs an AgentServer with an optional worker
+// pool size override per runtime (when poolSize > 0).
+func NewAgentServerWithPoolSize(cfg *config.FleetConfig, cohort string, poolSize int) (*AgentServer, error) {
+	pools, skipped, err := buildCohortPools(cfg, cohort, poolSize)
 	if err != nil {
 		return nil, err
 	}
 	return &AgentServer{
-		cohort:  cohort,
-		shaDir:  defaultSHADir(),
-		cfg:     cfg,
-		pools:   pools,
-		skipped: skipped,
+		cohort:           cohort,
+		shaDir:           defaultSHADir(),
+		poolSizeOverride: poolSize,
+		cfg:              cfg,
+		pools:            pools,
+		skipped:          skipped,
 	}, nil
 }
 
 // NewAgentServerFromFile loads cfgPath and constructs an AgentServer capable of
 // hot-reloading adapters from cfgPath on POST /reload and POST /reload/<name>.
 func NewAgentServerFromFile(cfgPath, cohort string) (*AgentServer, error) {
+	return NewAgentServerFromFileWithPoolSize(cfgPath, cohort, defaultPoolSizeOverride())
+}
+
+// NewAgentServerFromFileWithPoolSize loads cfgPath with an optional worker pool
+// size override per runtime (when poolSize > 0).
+func NewAgentServerFromFileWithPoolSize(cfgPath, cohort string, poolSize int) (*AgentServer, error) {
 	cfg, err := config.LoadFile(cfgPath)
 	if err != nil {
 		return nil, err
 	}
-	srv, err := NewAgentServer(cfg, cohort)
+	srv, err := NewAgentServerWithPoolSize(cfg, cohort, poolSize)
 	if err != nil {
 		return nil, err
 	}
@@ -201,12 +263,15 @@ func matchesCohortRuntime(rc config.RuntimeConfig, cohort string) bool {
 	return true
 }
 
-func buildCohortPools(cfg *config.FleetConfig, cohort string) (map[string]*adapterPool, []string, error) {
+func buildCohortPools(cfg *config.FleetConfig, cohort string, poolSizeOverride int) (map[string]*adapterPool, []string, error) {
 	pools := make(map[string]*adapterPool)
 	skipped := []string{}
 	for _, rc := range cfg.Runtimes {
 		if !matchesCohortRuntime(rc, cohort) {
 			continue
+		}
+		if poolSizeOverride > 0 {
+			rc.PoolSize = poolSizeOverride
 		}
 		tiers, err := protocol.ParseTierList(rc.Tiers)
 		if err != nil {
@@ -271,6 +336,7 @@ func (s *AgentServer) Handler() http.Handler {
 	mux.HandleFunc("/health", s.handleHealth)
 	mux.HandleFunc("/adapters", s.handleAdapters)
 	mux.HandleFunc("/exec/", s.handleExec)
+	mux.HandleFunc("/exec-batch/", s.handleExecBatch)
 	mux.HandleFunc("/reload", s.handleReload)
 	mux.HandleFunc("/reload/", s.handleReload)
 	return mux
@@ -414,7 +480,11 @@ func (s *AgentServer) Reload(targetName string) (*ReloadResponse, int, error) {
 		}
 
 		if binaryReady(targetRC.Command, targetRC.Args) {
-			newPool := newAdapterPool(*targetRC, tiers)
+			rcCopy := *targetRC
+			if s.poolSizeOverride > 0 {
+				rcCopy.PoolSize = s.poolSizeOverride
+			}
+			newPool := newAdapterPool(rcCopy, tiers)
 			s.mu.Lock()
 			if old, exists := s.pools[targetName]; exists {
 				oldPools = append(oldPools, old)
@@ -436,7 +506,7 @@ func (s *AgentServer) Reload(targetName string) (*ReloadResponse, int, error) {
 			s.cfg = cfg
 		}
 	} else {
-		nextPools, nextSkipped, err := buildCohortPools(cfg, s.cohort)
+		nextPools, nextSkipped, err := buildCohortPools(cfg, s.cohort, s.poolSizeOverride)
 		if err != nil {
 			return nil, http.StatusInternalServerError, err
 		}
@@ -584,6 +654,63 @@ func (s *AgentServer) handleExec(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(out.Bytes())
 }
 
+func (s *AgentServer) handleExecBatch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	name := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/exec-batch/"))
+
+	s.mu.RLock()
+	pool, ok := s.pools[name]
+	if ok {
+		pool.acquire()
+	}
+	s.mu.RUnlock()
+	if !ok {
+		http.Error(w, fmt.Sprintf("adapter %q not registered on agent", name), http.StatusNotFound)
+		return
+	}
+	defer pool.release()
+
+	body, err := io.ReadAll(io.LimitReader(r.Body, protocol.MaxFrameBytes*2))
+	if err != nil {
+		http.Error(w, "read batch request body failed", http.StatusBadRequest)
+		return
+	}
+
+	var reqs []*protocol.ConformanceRequest
+	if err := json.Unmarshal(body, &reqs); err != nil {
+		http.Error(w, fmt.Sprintf("invalid JSON batch ConformanceRequest: %v", err), http.StatusBadRequest)
+		return
+	}
+	if len(reqs) == 0 {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("[]"))
+		return
+	}
+
+	var perReqTimeout time.Duration
+	if msStr := r.Header.Get("X-Crucible-Timeout-Ms"); msStr != "" {
+		if ms, err := strconv.Atoi(msStr); err == nil && ms > 0 {
+			perReqTimeout = time.Duration(ms) * time.Millisecond
+		}
+	}
+
+	results, err := pool.ExecuteBatch(r.Context(), reqs, perReqTimeout)
+	if err != nil {
+		w.Header().Set("X-Crucible-Timed-Out", "true")
+		w.Header().Set("X-Crucible-Error", err.Error())
+		http.Error(w, err.Error(), http.StatusGatewayTimeout)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(results)
+}
+
 func (s *AgentServer) Close() {
 	s.mu.Lock()
 	pools := make([]*adapterPool, 0, len(s.pools))
@@ -601,9 +728,15 @@ func main() {
 	cfgPath := flag.String("config", "/config/runtimes.local.toml", "path to runtimes TOML manifest")
 	listen := flag.String("listen", ":9001", "HTTP listen address")
 	cohort := flag.String("cohort", "", "optional cohort filter (native, jvm-dotnet, scripting)")
+	poolSize := flag.Int("pool-size", 0, "subprocess worker pool size per runtime (0 = CRUCIBLE_POOL_SIZE env or config default)")
 	flag.Parse()
 
-	agent, err := NewAgentServerFromFile(*cfgPath, *cohort)
+	effectivePoolSize := *poolSize
+	if effectivePoolSize <= 0 {
+		effectivePoolSize = defaultPoolSizeOverride()
+	}
+
+	agent, err := NewAgentServerFromFileWithPoolSize(*cfgPath, *cohort, effectivePoolSize)
 	if err != nil {
 		log.Fatalf("crucible-agent: init: %v", err)
 	}
@@ -614,8 +747,8 @@ func main() {
 	skippedCopy := append([]string(nil), agent.skipped...)
 	agent.mu.RUnlock()
 
-	log.Printf("crucible-agent listening on %s (cohort=%q, active=%d, skipped=%v)",
-		*listen, *cohort, activeCnt, skippedCopy)
+	log.Printf("crucible-agent listening on %s (cohort=%q, pool_size_override=%d, active=%d, skipped=%v)",
+		*listen, *cohort, effectivePoolSize, activeCnt, skippedCopy)
 
 	srv := &http.Server{
 		Addr:              *listen,
