@@ -8,7 +8,7 @@ COPY internal ./internal
 COPY cmd/crucible-agent ./cmd/crucible-agent
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crucible-agent ./cmd/crucible-agent
 
-FROM mcr.microsoft.com/dotnet/sdk:8.0-bookworm-slim
+FROM mcr.microsoft.com/dotnet/sdk:9.0-bookworm-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
       bash ca-certificates curl git unzip wget && \
