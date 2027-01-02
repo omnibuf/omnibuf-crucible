@@ -409,16 +409,22 @@ func (f *fleetRunner) runInlineFuzzBurst(ctx context.Context, iterations int) {
 	astGen := mutator.NewASTGenerator()
 	rng := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0x9e3779b97f4a7c15))
 
+	schemas := []string{
+		"TestAllTypes",
+		"PeerUpdate",
+		"TreeNode",
+		"TestEditions2023",
+		"TestEditions2024",
+		"TestEditions2026",
+	}
+
 	for i := range iterations {
 		if ctx.Err() != nil {
 			break
 		}
 		var payload []byte
 		category := "Fuzz_RawByte"
-		schema := "TestAllTypes"
-		if rng.IntN(3) == 0 {
-			schema = "PeerUpdate"
-		}
+		schema := schemas[rng.IntN(len(schemas))]
 
 		switch i % 3 {
 		case 0:
@@ -441,9 +447,9 @@ func (f *fleetRunner) runInlineFuzzBurst(ctx context.Context, iterations int) {
 			payload = astGen.GenerateConcatenated(rng, schema)
 		}
 
-		// Test Blind + Struct/Plugin across all active adapters
+		// Test Blind + Struct + Plugin/Protobuf tiers across all active adapters.
 		reqBlind := &protocol.ConformanceRequest{
-			TestName:              fmt.Sprintf("fuzz/%s/%d", category, i),
+			TestName:              fmt.Sprintf("fuzz/%s/%s/%d", category, schema, i),
 			MessageType:           schema,
 			Tier:                  uint32(protocol.TestTierBlind),
 			RequestedOutputFormat: uint32(protocol.WireFormatJSON),
@@ -451,14 +457,34 @@ func (f *fleetRunner) runInlineFuzzBurst(ctx context.Context, iterations int) {
 		}
 		f.evalAndTriage(ctx, f.adapters, reqBlind, category)
 
+		canonType := corpus.CanonicalMessageType(schema)
 		reqStruct := &protocol.ConformanceRequest{
-			TestName:              fmt.Sprintf("fuzz/%s/%d/struct", category, i),
-			MessageType:           corpus.CanonicalMessageType(schema),
+			TestName:              fmt.Sprintf("fuzz/%s/%s/%d/struct", category, schema, i),
+			MessageType:           canonType,
 			Tier:                  uint32(protocol.TestTierAnnotatedStruct),
 			RequestedOutputFormat: uint32(protocol.WireFormatOmniBuf),
 			OmniBufPayload:        payload,
+			SelfDescribing:        i%5 == 0,
 		}
 		f.evalAndTriage(ctx, f.adapters, reqStruct, category)
+
+		// Rotate through Tier 1 (Plugin) and Tier 2 (Protobuf) + Opaque Splice modes.
+		if i%2 == 0 {
+			tier := protocol.TestTierPlugin
+			if i%4 == 2 {
+				tier = protocol.TestTierProtobufTypes
+			}
+			reqTyped := &protocol.ConformanceRequest{
+				TestName:              fmt.Sprintf("fuzz/%s/%s/%d/t%d", category, schema, i, tier),
+				MessageType:           canonType,
+				Tier:                  uint32(tier),
+				RequestedOutputFormat: uint32(protocol.WireFormatOmniBuf),
+				OmniBufPayload:        payload,
+				SelfDescribing:        i%6 == 0,
+				TestOpaqueSplice:      tier == protocol.TestTierPlugin && i%8 == 0,
+			}
+			f.evalAndTriage(ctx, f.adapters, reqTyped, category)
+		}
 	}
 }
 
