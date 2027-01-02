@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 # Ring 2 Deep Verification: cargo-mutants, gremlins, ASan/UBSan + 0xDE poisoning, Rust Miri, Schema Codegen Fuzzing
 
 FROM golang:1.25-bookworm

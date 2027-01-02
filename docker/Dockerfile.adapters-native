@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 # Native Systems Cohort: Go, Rust, C++20 (+ ASan/UBSan), GameMaker C99 (+ ASan/UBSan), Unreal C++20, Zig, Blood
 
 FROM golang:1.25-bookworm AS agent-builder
