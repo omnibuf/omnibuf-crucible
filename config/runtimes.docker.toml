@@ -15,7 +15,7 @@ cohort = "native"
 transport = "http"
 endpoint = "http://adapters-native:9001/exec/go"
 tiers = ["blind", "struct", "proto", "plugin"]
-timeout_ms = 250
+timeout_ms = 1500
 
 [[runtime]]
 name = "rs"
@@ -23,7 +23,7 @@ cohort = "native"
 transport = "http"
 endpoint = "http://adapters-native:9001/exec/rs"
 tiers = ["blind", "struct", "proto", "plugin"]
-timeout_ms = 250
+timeout_ms = 1500
 
 [[runtime]]
 name = "cpp"
@@ -31,7 +31,7 @@ cohort = "native"
 transport = "http"
 endpoint = "http://adapters-native:9001/exec/cpp"
 tiers = ["blind", "struct", "proto", "plugin"]
-timeout_ms = 250
+timeout_ms = 1500
 
 [[runtime]]
 name = "cpp-asan"
@@ -39,7 +39,7 @@ cohort = "native"
 transport = "http"
 endpoint = "http://adapters-native:9001/exec/cpp-asan"
 tiers = ["blind", "struct", "proto", "plugin"]
-timeout_ms = 500
+timeout_ms = 2000
 
 [[runtime]]
 name = "gamemaker"
@@ -47,7 +47,7 @@ cohort = "native"
 transport = "http"
 endpoint = "http://adapters-native:9001/exec/gamemaker"
 tiers = ["blind", "struct", "plugin"]
-timeout_ms = 250
+timeout_ms = 1500
 
 [[runtime]]
 name = "gamemaker-asan"
@@ -55,7 +55,7 @@ cohort = "native"
 transport = "http"
 endpoint = "http://adapters-native:9001/exec/gamemaker-asan"
 tiers = ["blind", "struct", "plugin"]
-timeout_ms = 500
+timeout_ms = 2000
 
 [[runtime]]
 name = "unreal"
@@ -63,7 +63,7 @@ cohort = "native"
 transport = "http"
 endpoint = "http://adapters-native:9001/exec/unreal"
 tiers = ["blind", "struct", "plugin"]
-timeout_ms = 300
+timeout_ms = 1500
 
 [[runtime]]
 name = "zig"
@@ -71,7 +71,7 @@ cohort = "native"
 transport = "http"
 endpoint = "http://adapters-native:9001/exec/zig"
 tiers = ["blind", "struct", "plugin"]
-timeout_ms = 250
+timeout_ms = 1500
 
 # ==============================================================================
 # Cohort 2: Managed / JIT VMs (adapters-jvm-dotnet:9002)
