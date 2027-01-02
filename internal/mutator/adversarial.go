@@ -453,6 +453,7 @@ func GenerateAdversarialSuite() []AdversarialVector {
 	)
 
 	out = append(out, GenerateOpaqueSpliceVectors()...)
+	out = append(out, GenerateMutationKillerVectors()...)
 
 	return out
 }
