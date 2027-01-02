@@ -452,6 +452,8 @@ func GenerateAdversarialSuite() []AdversarialVector {
 		},
 	)
 
+	out = append(out, GenerateOpaqueSpliceVectors()...)
+
 	return out
 }
 

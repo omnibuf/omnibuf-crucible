@@ -60,8 +60,12 @@ run_miri_check() {
 
 run_schema_codegen_fuzz() {
   write_status "schema_codegen" "Generating random Protobuf/Editions schemas and smoke-checking protoc plugins"
-  local work="/tmp/crucible-schema-fuzz"
   local log="$STATE/ring2/schema-fuzz-$(date -u +%Y%m%dT%H%M%SZ).log"
+  if command -v crucible-ring2 >/dev/null 2>&1; then
+    crucible-ring2 --once --state="$STATE" --repos="$REPOS" > "$log" 2>&1 || true
+    return
+  fi
+  local work="/tmp/crucible-schema-fuzz"
   rm -rf "$work" && mkdir -p "$work"
 
   # Synthesize a random valid proto3/editions schema exercising sparse IDs, oneofs, maps, and recursion

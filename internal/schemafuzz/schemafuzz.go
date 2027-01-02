@@ -99,7 +99,7 @@ func GenerateProto(seed uint64, opts Options) string {
 
 		for fIdx := range fieldCount {
 			fnum := nextFieldNum()
-			fname := fmt.Sprintf("f_%d", fIdx)
+			fname := fmt.Sprintf("field%d", fIdx)
 			kind := rng.IntN(10)
 			switch {
 			case kind == 0 && opts.IncludeMaps:
