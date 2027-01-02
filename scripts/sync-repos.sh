@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Syncs all OmniBuf repositories into OMNIBUF_REPOS_DIR (defaults to ./repos).
-# Supports both fresh cloning from github.com/omnibuf/* (for 24/7 hosts like ditto)
-# and fast-forward pulling of existing local checkouts.
+# Supports both fresh cloning from github.com/omnibuf/* and fast-forward pulling
+# of existing local checkouts.
 set -euo pipefail
+
+# Containerized sync runs as root over host-owned bind mounts.
+git config --global --add safe.directory '*' >/dev/null 2>&1 || true
 
 REPOS_DIR="${OMNIBUF_REPOS_DIR:-./repos}"
 GITHUB_ORG="${OMNIBUF_GITHUB_ORG:-omnibuf}"
