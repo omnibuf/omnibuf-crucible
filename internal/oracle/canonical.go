@@ -260,6 +260,18 @@ func isFloat32HalfwayTie(a, b any) bool {
 		return false
 	}
 	exact := float64(f32a)
+	da, ea := significantDigits(af)
+	db, eb := significantDigits(bf)
+	if ea != eb || len(da) == 0 || len(db) == 0 || len(da) > 9 || len(db) > 9 {
+		return false
+	}
+	// Power-of-2 boundary (mantissa == 0): lower half-ULP is half the width of the
+	// upper half-ULP, so Ryu/Dragonbox can pick a 1-digit-shorter decimal in the
+	// wider upper half-ULP (e.g. 1.2621775e-29 for 2^-96) while %.Ng round-trip
+	// search steps up 1 digit (1.26217745e-29). Both round-trip to identical float32 bits.
+	if (math.Float32bits(f32a)&0x007fffff) == 0 && (len(da)-len(db) == 1 || len(db)-len(da) == 1) {
+		return true
+	}
 	// Must straddle the exact float32 value symmetrically (midpoint tie).
 	if !((af < exact && exact < bf) || (bf < exact && exact < af)) {
 		return false
@@ -269,9 +281,7 @@ func isFloat32HalfwayTie(a, b any) bool {
 		return false
 	}
 	// Both must have the same number of significant decimal digits (<= 9) differing by 1 in the last digit.
-	da, ea := significantDigits(af)
-	db, eb := significantDigits(bf)
-	if ea != eb || len(da) != len(db) || len(da) == 0 || len(da) > 9 {
+	if len(da) != len(db) {
 		return false
 	}
 	ia, errA := strconv.ParseInt(da, 10, 64)

@@ -117,3 +117,14 @@ func TestFloat32HalfwayTieEquivalence(t *testing.T) {
 		}
 	}
 }
+
+func TestFloat32PowerOfTwoBoundaryEquivalence(t *testing.T) {
+	// 2^-96 (0x0f800000): Ryu emits 1.2621775e-29 (7 digits) while %.Ng round-trip emits 1.26217745e-29 (8 digits).
+	if d := FirstJSONDiffPath(1.2621775e-29, 1.26217745e-29); d != "" {
+		t.Fatalf("expected power-of-2 float32 shortest variants to be equivalent, got diff %q", d)
+	}
+	// Full float64 widening (17 digits) must still be flagged as a real mismatch.
+	if d := FirstJSONDiffPath(1.2621775e-29, 1.2621774483536189e-29); d == "" {
+		t.Fatalf("expected 17-digit float64 widening to still be flagged as a diff")
+	}
+}
